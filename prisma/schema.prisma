@@ -1,0 +1,553 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ------------------------------------------------------------------
+// Enums
+// ------------------------------------------------------------------
+
+enum WeeklyOffMode {
+  FIXED      // Employee strictly takes off on preferredOffDays
+  PREFERRED  // Prefers preferredOffDays, but coverage can override
+  ROTATIONAL // Off days rotate fairly across the week
+}
+
+enum SkillProficiency {
+  TRAINED
+  EXPERT
+  LEAD
+}
+
+enum CalendarType {
+  DAYS_365                 // Operates all 365 days
+  DAILY_EXCEPT_HOLIDAYS    // Operates daily except public holidays
+  OFF_SUNDAYS_AND_HOLIDAYS // Closed on Sundays and public holidays
+}
+
+enum AssignmentType {
+  PRIMARY
+  BACKUP
+}
+
+enum LeaveType {
+  PLANNED
+  SICK
+  EMERGENCY
+  COMP_OFF
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum CompOffStatus {
+  AVAILABLE
+  USED
+  EXPIRED
+}
+
+enum RosterStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum DayStatusCode {
+  W  // Working
+  WO // Weekly Off
+  L  // Leave
+  H  // Public Holiday Off
+  CO // Comp-Off Redeemed
+}
+
+enum ConflictType {
+  NO_ONE_AVAILABLE
+  UNDERSTAFFED
+  EXCESS_WORKLOAD
+  LEAVE_CLASH
+  WEEKLY_OFF_VIOLATION
+  PREFERENCE_BROKEN
+  NO_BACKUP_RISK
+}
+
+enum ConflictSeverity {
+  GAP
+  AT_RISK
+  INFO
+}
+
+enum TaskPriority {
+  URGENT
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  UNDER_REVIEW
+  COMPLETED
+}
+
+enum FeedbackCategory {
+  WORK_QUALITY
+  TIMELINESS
+  COMMUNICATION
+  OWNERSHIP
+  TEAMWORK
+  IMPROVEMENT_REQUIRED
+  APPRECIATION
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LATE
+}
+
+enum BrandWorkStatus {
+  NOT_STARTED
+  ONGOING
+  ON_HOLD
+  COMPLETED
+  INACTIVE
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  URGENT_TASK
+  DEADLINE_APPROACHING
+  TASK_OVERDUE
+  TASK_UPDATED
+  MANAGER_FEEDBACK
+  LEAVE_DECISION
+  ROSTER_CHANGE
+  ANNOUNCEMENT
+}
+
+// ------------------------------------------------------------------
+// Core Organization & Skills
+// ------------------------------------------------------------------
+
+model Pod {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  description String?
+  leadId      String?    @unique
+  lead        Employee?  @relation("PodLead", fields: [leadId], references: [id], onDelete: SetNull)
+  employees   Employee[] @relation("PodMembers")
+  brands      Brand[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Employee {
+  id                 String    @id @default(cuid())
+  employeeCode       String?   @unique // e.g. EMP-001
+  name               String
+  email              String    @unique
+  phone              String?
+  roleTitle          String    @default("Operations Specialist")
+  joiningDate        DateTime? @db.Date
+  podId              String?
+  pod                Pod?      @relation("PodMembers", fields: [podId], references: [id], onDelete: SetNull)
+  ledPod             Pod?      @relation("PodLead")
+  isActive           Boolean   @default(true)
+
+  // Employee availability & configurable weekly-off patterns (0 = Sun .. 6 = Sat)
+  weeklyOffMode      WeeklyOffMode @default(PREFERRED)
+  weeklyOffCount     Int           @default(1)
+  preferredOffDays   Int[]         @default([0])
+  dailyWorkloadLimit Int           @default(5)
+  availabilityNotes  String?
+
+  skills                 EmployeeProcessSkill[]
+  assignments            BrandProcessAssignment[]
+  leaveRequests          LeaveRequest[]
+  compOffs               CompOff[]
+  rosterDayStatuses      RosterDayStatus[]
+  rosterBrandAssignments RosterBrandAssignment[]
+  conflicts              RosterConflict[]
+  taskAssignments        TaskAssignment[]
+  taskProgressUpdates    TaskProgressUpdate[]
+  taskTimeEntries        TaskTimeEntry[]
+  feedbackReceived       EmployeeFeedback[]
+  attendanceRecords      AttendanceRecord[]
+  notifications          Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Process {
+  id                    String                 @id @default(cuid())
+  code                  String                 @unique // CS, ACC, RETENTION, NDR
+  name                  String
+  description           String?
+  defaultWorkloadWeight Int                    @default(1)
+  brandProcesses        BrandProcess[]
+  employeeSkills        EmployeeProcessSkill[]
+  tasks                 Task[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+}
+
+model EmployeeProcessSkill {
+  id          String           @id @default(cuid())
+  employeeId  String
+  employee    Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  processId   String
+  process     Process          @relation(fields: [processId], references: [id], onDelete: Cascade)
+  proficiency SkillProficiency @default(TRAINED)
+  createdAt   DateTime         @default(now())
+
+  @@unique([employeeId, processId])
+}
+
+// ------------------------------------------------------------------
+// Brands, Operating Calendars & Assignments
+// ------------------------------------------------------------------
+
+model Brand {
+  id             String           @id @default(cuid())
+  name           String           @unique
+  websiteUrl     String?
+  description    String?
+  podId          String?
+  pod            Pod?             @relation(fields: [podId], references: [id], onDelete: SetNull)
+  isActive       Boolean          @default(true)
+  manualStatus   BrandWorkStatus? // Optional override (e.g. ON_HOLD); otherwise derived from actual brand work
+
+  // Editable handover notes for cover staff
+  contactName    String?
+  contactChannel String?
+  handoverTasks  String?
+  pendingItems   String?
+  notes          String?
+
+  brandProcesses BrandProcess[]
+  tasks          Task[]
+  feedbacks      EmployeeFeedback[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model BrandProcess {
+  id             String                   @id @default(cuid())
+  brandId        String
+  brand          Brand                    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  processId      String
+  process        Process                  @relation(fields: [processId], references: [id], onDelete: Cascade)
+  calendarType   CalendarType             @default(DAYS_365)
+  minStaff       Int                      @default(1)
+  workloadWeight Int                      @default(1)
+  isActive       Boolean                  @default(true)
+
+  overrides         BrandProcessOverride[]
+  assignments       BrandProcessAssignment[]
+  rosterAssignments RosterBrandAssignment[]
+  conflicts         RosterConflict[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([brandId, processId])
+}
+
+model BrandProcessOverride {
+  id               String       @id @default(cuid())
+  brandProcessId   String
+  brandProcess     BrandProcess @relation(fields: [brandProcessId], references: [id], onDelete: Cascade)
+  date             DateTime     @db.Date
+  isOpen           Boolean      @default(true)
+  minStaffOverride Int?
+  reason           String?
+  createdAt        DateTime     @default(now())
+
+  @@unique([brandProcessId, date])
+}
+
+model BrandProcessAssignment {
+  id             String         @id @default(cuid())
+  brandProcessId String
+  brandProcess   BrandProcess   @relation(fields: [brandProcessId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  assignmentType AssignmentType @default(PRIMARY)
+  priority       Int            @default(1) // 1 = primary or first backup, 2 = second backup...
+  createdAt      DateTime       @default(now())
+
+  @@unique([brandProcessId, employeeId])
+}
+
+// ------------------------------------------------------------------
+// Holidays, Leave & Comp-Offs
+// ------------------------------------------------------------------
+
+model PublicHoliday {
+  id         String   @id @default(cuid())
+  date       DateTime @unique @db.Date
+  name       String
+  isOptional Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate  DateTime    @db.Date
+  endDate    DateTime    @db.Date
+  leaveType  LeaveType   @default(PLANNED)
+  status     LeaveStatus @default(PENDING)
+  reason     String?
+  compOff    CompOff?    @relation("RedeemedCompOff")
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+model CompOff {
+  id                 String        @id @default(cuid())
+  employeeId         String
+  employee           Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  earnedDate         DateTime      @db.Date
+  expiresAt          DateTime      @db.Date
+  reason             String
+  status             CompOffStatus @default(AVAILABLE)
+  usedDate           DateTime?     @db.Date
+  usedLeaveRequestId String?       @unique
+  usedLeaveRequest   LeaveRequest? @relation("RedeemedCompOff", fields: [usedLeaveRequestId], references: [id], onDelete: SetNull)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@unique([employeeId, earnedDate])
+}
+
+// ------------------------------------------------------------------
+// Monthly Roster, Assignments, Conflicts & Transactional History
+// ------------------------------------------------------------------
+
+model RosterMonth {
+  id          String       @id @default(cuid())
+  monthKey    String       @unique // e.g. "2026-12"
+  year        Int
+  month       Int
+  status      RosterStatus @default(DRAFT)
+  generatedAt DateTime?
+  publishedAt DateTime?
+
+  dayStatuses      RosterDayStatus[]
+  brandAssignments RosterBrandAssignment[]
+  conflicts        RosterConflict[]
+  changeHistory    ChangeHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RosterDayStatus {
+  id               String        @id @default(cuid())
+  rosterMonthId    String
+  rosterMonth      RosterMonth   @relation(fields: [rosterMonthId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date             DateTime      @db.Date
+  statusCode       DayStatusCode @default(W)
+  isManualOverride Boolean       @default(false)
+  notes            String?
+
+  @@unique([rosterMonthId, employeeId, date])
+}
+
+model RosterBrandAssignment {
+  id               String       @id @default(cuid())
+  rosterMonthId    String
+  rosterMonth      RosterMonth  @relation(fields: [rosterMonthId], references: [id], onDelete: Cascade)
+  brandProcessId   String
+  brandProcess     BrandProcess @relation(fields: [brandProcessId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date             DateTime     @db.Date
+  isReplacement    Boolean      @default(false)
+  isManualOverride Boolean      @default(false)
+
+  @@unique([rosterMonthId, brandProcessId, employeeId, date])
+  @@index([rosterMonthId, employeeId, date])
+  @@index([rosterMonthId, brandProcessId, date])
+}
+
+model RosterConflict {
+  id             String           @id @default(cuid())
+  rosterMonthId  String
+  rosterMonth    RosterMonth      @relation(fields: [rosterMonthId], references: [id], onDelete: Cascade)
+  date           DateTime         @db.Date
+  conflictType   ConflictType
+  severity       ConflictSeverity
+  brandProcessId String?
+  brandProcess   BrandProcess?    @relation(fields: [brandProcessId], references: [id], onDelete: SetNull)
+  employeeId     String?
+  employee       Employee?        @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  title          String
+  explanation    String
+  isResolved     Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+}
+
+model ChangeHistory {
+  id             String       @id @default(cuid())
+  rosterMonthId  String?
+  rosterMonth    RosterMonth? @relation(fields: [rosterMonthId], references: [id], onDelete: SetNull)
+  actorRole      String       // "Manager" | "Employee"
+  actorName      String
+  actionType     String
+  entityType     String?
+  summary        String
+  reason         String?
+  affectedDates  String[]     @default([])
+  beforeSnapshot Json?
+  afterSnapshot  Json?
+  isUndone       Boolean      @default(false)
+  undoneAt       DateTime?
+  createdAt      DateTime     @default(now())
+}
+
+// ------------------------------------------------------------------
+// Task Management, Duration Tracking, Feedback, Attendance & Notifications
+// ------------------------------------------------------------------
+
+model Task {
+  id                String       @id @default(cuid())
+  title             String
+  description       String?
+  brandId           String?
+  brand             Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  processId         String?
+  process           Process?     @relation(fields: [processId], references: [id], onDelete: SetNull)
+  priority          TaskPriority @default(MEDIUM)
+  status            TaskStatus   @default(NOT_STARTED)
+  startDate         DateTime?    @db.Date
+  deadline          DateTime?    @db.Date
+  estimatedMinutes  Int          @default(60)
+  actualMinutes     Int          @default(0)
+  remainingMinutes  Int?
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdByRole     String       @default("Manager")
+  createdByName     String       @default("Operations Manager")
+  lastUpdatedByName String?
+  lastUpdatedAt     DateTime?
+
+  assignments     TaskAssignment[]
+  progressUpdates TaskProgressUpdate[]
+  timeEntries     TaskTimeEntry[]
+  feedbacks       EmployeeFeedback[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, priority])
+  @@index([brandId])
+}
+
+model TaskAssignment {
+  id         String   @id @default(cuid())
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@unique([taskId, employeeId])
+  @@index([employeeId])
+}
+
+model TaskProgressUpdate {
+  id               String      @id @default(cuid())
+  taskId           String
+  task             Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorEmployeeId String?
+  authorEmployee   Employee?   @relation(fields: [authorEmployeeId], references: [id], onDelete: SetNull)
+  authorRole       String
+  authorName       String
+  previousStatus   TaskStatus?
+  newStatus        TaskStatus
+  note             String?
+  blockerNote      String?
+  remainingMinutes Int?
+  createdAt        DateTime    @default(now())
+}
+
+model TaskTimeEntry {
+  id           String   @id @default(cuid())
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  minutesSpent Int
+  note         String?
+  loggedAt     DateTime @default(now())
+}
+
+model EmployeeFeedback {
+  id           String           @id @default(cuid())
+  employeeId   String
+  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  authorRole   String           @default("Manager")
+  authorName   String           @default("Operations Manager")
+  title        String
+  description  String
+  category     FeedbackCategory @default(WORK_QUALITY)
+  feedbackDate DateTime         @db.Date
+  rating       Int?
+  brandId      String?
+  brand        Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  taskId       String?
+  task         Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  isPrivate    Boolean          @default(true)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([employeeId, feedbackDate])
+}
+
+model AttendanceRecord {
+  id           String           @id @default(cuid())
+  employeeId   String
+  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date         DateTime         @db.Date
+  status       AttendanceStatus @default(PRESENT)
+  checkInNote  String?
+  markedByRole String           @default("Manager")
+  markedByName String           @default("Operations Manager")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([employeeId, date])
+  @@index([date, status])
+}
+
+model Notification {
+  id                  String           @id @default(cuid())
+  recipientEmployeeId String?
+  recipientEmployee   Employee?        @relation(fields: [recipientEmployeeId], references: [id], onDelete: Cascade)
+  recipientRole       String           @default("EMPLOYEE") // "MANAGER" | "EMPLOYEE"
+  type                NotificationType
+  title               String
+  message             String
+  linkUrl             String?
+  isRead              Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+
+  @@index([recipientRole, recipientEmployeeId, isRead])
+}
