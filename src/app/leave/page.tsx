@@ -387,7 +387,7 @@ export default function LeavePage() {
           <button
             type="button"
             onClick={openLeaveModal}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Request time off
@@ -420,8 +420,8 @@ export default function LeavePage() {
           onClick={() => setTab("leaves")}
           className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "leaves"
-              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
           }`}
         >
           <CalendarOff className="h-3.5 w-3.5" aria-hidden="true" />
@@ -440,8 +440,8 @@ export default function LeavePage() {
             }}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
               tab === "simulator"
-                ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
             }`}
           >
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -455,8 +455,8 @@ export default function LeavePage() {
           onClick={() => setTab("calendar")}
           className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "calendar"
-              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
           }`}
         >
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -469,8 +469,8 @@ export default function LeavePage() {
           onClick={() => setTab("compoffs")}
           className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "compoffs"
-              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
           }`}
         >
           <Award className="h-3.5 w-3.5" aria-hidden="true" />
@@ -483,8 +483,8 @@ export default function LeavePage() {
           onClick={() => setTab("holidays")}
           className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "holidays"
-              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
           }`}
         >
           <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -547,7 +547,7 @@ export default function LeavePage() {
                             <td className="px-4 py-3 text-xs text-slate-700">
                               {LEAVE_TYPE_LABELS[leave.leaveType]}
                               {leave.compOff && (
-                                <span className="block text-[11px] text-[#065F46]">
+                                <span className="block text-[11px] text-[var(--status-covered)]">
                                   Earned {formatDateISO(leave.compOff.earnedDate)}
                                 </span>
                               )}
@@ -581,7 +581,7 @@ export default function LeavePage() {
                                         leaveType: leave.leaveType,
                                       });
                                     }}
-                                    className="inline-flex items-center gap-1 rounded-md border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-medium text-[#065F46] hover:bg-teal-100"
+                                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-main)] hover:opacity-85"
                                   >
                                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                                     Simulate
@@ -703,7 +703,7 @@ export default function LeavePage() {
                 <button
                   type="submit"
                   disabled={simLoading}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                   {simLoading ? "Simulating..." : "Run Simulation"}
@@ -862,7 +862,7 @@ export default function LeavePage() {
                   </div>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+                    className="rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90"
                   >
                     Grant Comp-Off
                   </button>
@@ -923,7 +923,7 @@ export default function LeavePage() {
           {/* PUBLIC HOLIDAYS TAB */}
           {tab === "holidays" && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-teal-900">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-4 py-3 text-xs text-[var(--text-main)]">
                 <strong>Important Rule:</strong> Public holidays do not automatically make every employee off. Only brand-processes configured as{" "}
                 <em>Daily Except Public Holidays</em> or <em>Off Sundays &amp; Holidays</em> close on these dates. Employees working on a 365-day brand during a holiday earn a Comp-Off.
               </div>
@@ -965,7 +965,7 @@ export default function LeavePage() {
                   </div>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800"
+                    className="rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90"
                   >
                     Add Holiday
                   </button>
@@ -1178,7 +1178,7 @@ export default function LeavePage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+                className="rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
               >
                 {saving ? "Submitting..." : "Submit Request"}
               </button>

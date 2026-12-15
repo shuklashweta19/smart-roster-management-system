@@ -150,14 +150,14 @@ export function RosterCellModal({
     >
       <form
         onSubmit={handleSave}
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-xl space-y-4"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
-            <h2 id="cell-modal-title" className="text-lg font-semibold text-slate-900">
+            <h2 id="cell-modal-title" className="text-lg font-medium text-[var(--text-main)]">
               {employee.name} — {dateStr}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[var(--text-muted)]">
               {employee.pod?.name ?? "No Pod"} · Daily limit: {employee.dailyWorkloadLimit}{" "}
               units
               {isManualOverride && " · Manual Override"}
@@ -167,7 +167,7 @@ export function RosterCellModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+            className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -286,12 +286,12 @@ export function RosterCellModal({
                           disabled={!canEdit}
                           checked={checked}
                           onChange={() => toggleBp(bp.id)}
-                          className="rounded border-slate-300 text-[#065F46]"
+                          className="rounded border-[var(--border-subtle)] text-[var(--status-covered)]"
                         />
-                        <span className="font-medium text-slate-900">
+                        <span className="font-medium text-[var(--text-main)]">
                           {bp.brandName}
                         </span>
-                        <span className="font-mono text-[11px] text-[#065F46]">
+                        <span className="font-mono text-[11px] text-[var(--status-covered)]">
                           {bp.processCode}
                         </span>
                       </span>
@@ -319,11 +319,11 @@ export function RosterCellModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+        <div className="flex justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-full border border-[var(--border-subtle)] px-4 py-2 text-sm font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
           >
             Close
           </button>
@@ -331,7 +331,7 @@ export function RosterCellModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+              className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
             >
               {saving ? "Saving & Validating..." : "Save & Re-Validate"}
             </button>

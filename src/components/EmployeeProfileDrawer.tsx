@@ -114,6 +114,7 @@ export function EmployeeProfileDrawer({
   employee,
   fairnessScore,
   isManager,
+  defaultTab = "overview",
   onClose,
   onEdit,
   onDelete,
@@ -127,12 +128,13 @@ export function EmployeeProfileDrawer({
     extraDaysWorked: number;
   } | null;
   isManager: boolean;
+  defaultTab?: DrawerTab;
   onClose: () => void;
   onEdit: (emp: TeamEmployeeRecord) => void;
   onDelete: (emp: TeamEmployeeRecord) => void;
   onDataChanged: () => void;
 }) {
-  const [tab, setTab] = useState<DrawerTab>("overview");
+  const [tab, setTab] = useState<DrawerTab>(defaultTab);
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [leaves, setLeaves] = useState<LeaveItem[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRec[]>([]);
@@ -309,11 +311,11 @@ export function EmployeeProfileDrawer({
       aria-modal="true"
       aria-label={`Profile for ${employee.name}`}
     >
-      <div className="w-full max-w-2xl bg-white h-full overflow-y-auto p-6 shadow-2xl border-l border-[var(--border-subtle)] space-y-5">
+      <div className="w-full max-w-2xl bg-[var(--bg-card-solid)] h-full overflow-y-auto p-6 shadow-2xl border-l border-[var(--border-subtle)] space-y-5">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1C1C21] text-sm font-bold text-[var(--accent-lavender)]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-dark)] text-sm font-bold text-[var(--accent-primary)]">
               {employee.name
                 .split(" ")
                 .map((p) => p[0])
@@ -323,14 +325,14 @@ export function EmployeeProfileDrawer({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-bold text-zinc-900">{employee.name}</h2>
+                <h2 className="text-lg font-medium text-[var(--text-main)]">{employee.name}</h2>
                 {employee.employeeCode && (
-                  <span className="rounded-full bg-[var(--bg-page)] px-2.5 py-0.5 text-xs font-semibold text-zinc-600">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-muted)]">
                     {employee.employeeCode}
                   </span>
                 )}
                 {employee.ledPod && (
-                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1C21]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-main)]">
                     Pod lead · {employee.ledPod.name}
                   </span>
                 )}
@@ -345,7 +347,7 @@ export function EmployeeProfileDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close profile panel"
-            className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)] hover:text-zinc-900"
+            className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-main)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -353,13 +355,13 @@ export function EmployeeProfileDrawer({
 
         {/* Manager Quick Actions */}
         {isManager && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--bg-page)] px-4 py-2.5">
-            <span className="text-xs font-semibold text-zinc-600">Quick actions</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--accent-soft)] px-4 py-2.5">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">Quick actions</span>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onEdit(employee)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--bg-page-end)]"
               >
                 <Pencil className="h-3.5 w-3.5" />
                 Edit details
@@ -367,7 +369,7 @@ export function EmployeeProfileDrawer({
               <button
                 type="button"
                 onClick={() => setTab("feedback")}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-3.5 py-1.5 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-3.5 py-1.5 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5" />
                 Give feedback
@@ -375,7 +377,7 @@ export function EmployeeProfileDrawer({
               <button
                 type="button"
                 onClick={() => onDelete(employee)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-gap)]/30 bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-semibold text-[var(--status-gap-text)] hover:bg-[var(--status-gap-bg)]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Remove
@@ -397,7 +399,7 @@ export function EmployeeProfileDrawer({
         )}
 
         {/* Exact 6 Pill Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[var(--bg-page)] p-1.5">
+        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[var(--accent-soft)] p-1.5">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -405,8 +407,8 @@ export function EmployeeProfileDrawer({
               onClick={() => setTab(t.id)}
               className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                 tab === t.id
-                  ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                  : "text-zinc-600 hover:text-zinc-900"
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
               {t.label}
@@ -420,14 +422,14 @@ export function EmployeeProfileDrawer({
             {bw && (
               <div className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-zinc-900">
+                  <span className="font-semibold text-[var(--text-main)]">
                     Current capacity &amp; availability
                   </span>
                   <span
                     className={`rounded-full px-2.5 py-0.5 font-semibold ${
                       bw.isFreeToAssign
                         ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
-                        : "bg-[var(--accent-lavender-soft)] text-[#1C1C21]"
+                        : "bg-[var(--accent-soft)] text-[var(--text-main)]"
                     }`}
                   >
                     {bw.isFreeToAssign
@@ -435,14 +437,14 @@ export function EmployeeProfileDrawer({
                       : `${bw.availablePercent}% free · ${bw.occupiedPercent}% used`}
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
                   <div
                     className={`h-full rounded-full ${
                       bw.occupiedPercent >= 100
-                        ? "bg-red-500"
+                        ? "bg-[var(--status-gap)]"
                         : bw.occupiedPercent >= 70
-                        ? "bg-amber-500"
-                        : "bg-emerald-500"
+                        ? "bg-[var(--status-risk)]"
+                        : "bg-[var(--status-covered)]"
                     }`}
                     style={{ width: `${Math.min(100, bw.occupiedPercent)}%` }}
                   />
@@ -511,7 +513,7 @@ export function EmployeeProfileDrawer({
                     <p className="font-bold text-zinc-900">{s.process.name}</p>
                     <p className="text-[11px] text-zinc-500">{s.process.code}</p>
                   </div>
-                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 font-semibold text-[#1C1C21]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--text-main)]">
                     {s.proficiency === "LEAD"
                       ? "Lead"
                       : s.proficiency === "EXPERT"
@@ -563,7 +565,7 @@ export function EmployeeProfileDrawer({
                   <button
                     type="submit"
                     disabled={!allocBpId || allocBusy}
-                    className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Assign
@@ -588,7 +590,7 @@ export function EmployeeProfileDrawer({
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                         a.assignmentType === "PRIMARY"
                           ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
-                          : "bg-[var(--accent-lavender-soft)] text-[#1C1C21]"
+                          : "bg-[var(--accent-soft)] text-[var(--text-main)]"
                       }`}
                     >
                       {a.assignmentType === "PRIMARY" ? "Primary" : "Backup"} (
@@ -708,8 +710,8 @@ export function EmployeeProfileDrawer({
                       onClick={() => setFbType(opt.id)}
                       className={`rounded-full px-3.5 py-1 text-xs font-semibold border transition-colors ${
                         fbType === opt.id
-                          ? "bg-[var(--accent-lavender)] text-[#1C1C21] border-transparent"
-                          : "bg-white text-zinc-600 border-[var(--border-subtle)]"
+                          ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-transparent"
+                          : "bg-[var(--bg-card-solid)] text-[var(--text-muted)] border-[var(--border-subtle)]"
                       }`}
                     >
                       {opt.label}
@@ -747,7 +749,7 @@ export function EmployeeProfileDrawer({
                   <button
                     type="submit"
                     disabled={fbBusy}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {fbBusy ? "Sending..." : "Save feedback"}
@@ -769,7 +771,7 @@ export function EmployeeProfileDrawer({
                   >
                     <div className="flex items-center justify-between">
                       <p className="font-bold text-zinc-900">{fb.title}</p>
-                      <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1C21]">
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-main)]">
                         {feedbackTypeLabel(fb.category)}
                       </span>
                     </div>

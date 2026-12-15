@@ -1,32 +1,79 @@
 @import "tailwindcss";
 
 :root {
-  --bg-header: #1c1c21;
-  --bg-sidebar: #1c1c21;
-  --bg-page: #f4f4f6;
-  --bg-card: #ffffff;
-  --border-subtle: #e6e6eb;
+  /* Page & Card Surfaces */
+  --bg-page-start: #eaf0f8;
+  --bg-page-end: #f6f8fc;
+  --bg-page: #f2f5fa;
+  --bg-card: rgba(255, 255, 255, 0.78);
+  --bg-card-solid: #ffffff;
+  --border-subtle: #dde5f0;
+  --shadow-card: 0 8px 24px -6px rgba(27, 29, 32, 0.08);
 
-  --accent-lavender: #b9a0f5;
-  --accent-lavender-text: #1c1c21;
-  --accent-lavender-soft: #efeafd;
+  /* Dark Panels (Sidebar, Top Bar, Header Band, Main Feature Panels) */
+  --bg-dark: #26282c;
+  --bg-dark-elevated: #31343a;
+  --border-dark: rgba(255, 255, 255, 0.12);
+  --text-on-dark: #f2f4f7;
+  --text-on-dark-muted: #b6bdc9;
 
-  --text-primary: #1c1c21;
-  --text-muted: #6b6b76;
+  /* Slate-Blue Detail Panel inside Dark Areas (contrast checked: #1B1D20 on #7F98AE = 5.64:1) */
+  --bg-slate-panel: rgba(127, 152, 174, 0.85);
+  --text-on-slate: #1b1d20;
+  --text-on-slate-muted: #26282c;
 
-  --status-covered: #10b981;
+  /* Primary Accent: Lime (main CTA, selected tab/pill, active sidebar item ONLY; dark text only) */
+  --accent-primary: #d6f23a;
+  --accent-primary-hover: #c7e32b;
+  --accent-primary-text: #1b1d20;
+
+  /* Neutral Pale Tint for Soft Informational Panels (no lavender) */
+  --accent-soft: #e8eff7;
+  --accent-soft-text: #1b1d20;
+
+  --bg-header: var(--bg-dark);
+  --bg-sidebar: var(--bg-dark);
+
+  /* Typography on Light Backgrounds (contrast > 4.5:1) */
+  --text-primary: #1b1d20;
+  --text-main: var(--text-primary);
+  --text-muted: #5b6470;
+
+  /* Fixed Status Colours (Never Lime!) */
+  --status-covered: #0e9f6e;
   --status-covered-bg: #ecfdf5;
   --status-covered-text: #065f46;
+  --status-covered-border: #a7f3d0;
 
   --status-risk: #f59e0b;
   --status-risk-bg: #fffbeb;
   --status-risk-text: #92400e;
+  --status-risk-border: #fde68a;
 
-  --status-gap: #ef4444;
+  --status-gap: #dc2626;
   --status-gap-bg: #fef2f2;
   --status-gap-text: #b91c1c;
+  --status-gap-border: #fecaca;
 
-  --radius-card: 16px;
+  /* Priority Badges (Urgent red, High amber, Normal slate-blue, Low grey) */
+  --priority-urgent-bg: #fef2f2;
+  --priority-urgent-text: #dc2626;
+  --priority-urgent-border: #fecaca;
+
+  --priority-high-bg: #fffbeb;
+  --priority-high-text: #b45309;
+  --priority-high-border: #fde68a;
+
+  --priority-normal-bg: #e8eff7;
+  --priority-normal-text: #334e68;
+  --priority-normal-border: #cbd8e6;
+
+  --priority-low-bg: #f1f5f9;
+  --priority-low-text: #475569;
+  --priority-low-border: #e2e8f0;
+
+  /* Shape & 8px Spacing Scale */
+  --radius-card: 20px;
   --radius-pill: 9999px;
   --space-unit: 8px;
 }
@@ -39,10 +86,36 @@
 
 html,
 body {
-  background-color: var(--bg-page);
+  background: linear-gradient(
+    135deg,
+    var(--bg-page-start) 0%,
+    var(--bg-page-end) 100%
+  );
+  background-attachment: fixed;
   color: var(--text-primary);
   font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, sans-serif;
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.panel-dark {
+  background-color: var(--bg-dark);
+  color: var(--text-on-dark);
+  border-radius: var(--radius-card);
+}
+
+.panel-slate {
+  background-color: var(--bg-slate-panel);
+  color: var(--text-on-slate);
+  backdrop-filter: blur(10px);
+  border-radius: var(--radius-card);
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -58,6 +131,6 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-lavender);
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }

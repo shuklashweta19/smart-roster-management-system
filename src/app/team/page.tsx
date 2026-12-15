@@ -1,7 +1,18 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Search, Users, Layers, Award, X, Shield } from "lucide-react";
+import {
+  Plus,
+  Search,
+  Users,
+  Layers,
+  Award,
+  X,
+  Shield,
+  LayoutGrid,
+  List,
+  MoreVertical,
+} from "lucide-react";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import {
@@ -46,10 +57,14 @@ export default function TeamPage() {
     null
   );
 
-  // Instant search with clear button
+  // Instant search with clear button + filters
   const [searchInput, setSearchInput] = useState("");
   const [podFilter, setPodFilter] = useState("ALL");
+  const [brandFilter, setBrandFilter] = useState("ALL");
   const [availabilityFilter, setAvailabilityFilter] = useState("ALL");
+  const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
+  const [openMenuEmpId, setOpenMenuEmpId] = useState<string | null>(null);
+  const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "feedback">("overview");
 
   const [selectedEmp, setSelectedEmp] = useState<TeamEmployeeRecord | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -141,6 +156,18 @@ export default function TeamPage() {
     return () => clearTimeout(t);
   }, [employees, viewMode]);
 
+  const brandOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const emp of employees) {
+      for (const a of emp.assignments) {
+        map.set(a.brandProcess.brand.id, a.brandProcess.brand.name);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [employees]);
+
   const visibleEmployees = useMemo(() => {
     const scoped =
       viewMode === "EMPLOYEE" && selectedEmployeeId
@@ -150,6 +177,12 @@ export default function TeamPage() {
     const q = searchInput.trim().toLowerCase();
     return scoped.filter((emp) => {
       if (podFilter !== "ALL" && emp.podId !== podFilter) return false;
+      if (
+        brandFilter !== "ALL" &&
+        !emp.assignments.some((a) => a.brandProcess.brand.id === brandFilter)
+      ) {
+        return false;
+      }
       if (availabilityFilter === "FREE_TO_ASSIGN" && !emp.bandwidth?.isFreeToAssign) {
         return false;
       }
@@ -175,7 +208,15 @@ export default function TeamPage() {
       }
       return true;
     });
-  }, [employees, viewMode, selectedEmployeeId, searchInput, podFilter, availabilityFilter]);
+  }, [
+    employees,
+    viewMode,
+    selectedEmployeeId,
+    searchInput,
+    podFilter,
+    brandFilter,
+    availabilityFilter,
+  ]);
 
   const openNewEmployee = useCallback(() => {
     setEditingEmp(null);
@@ -329,7 +370,7 @@ export default function TeamPage() {
               <button
                 type="button"
                 onClick={openNewEmployee}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
               >
                 <Plus className="h-4 w-4" />
                 Add team member
@@ -351,25 +392,25 @@ export default function TeamPage() {
         </div>
       )}
 
-      {/* Search & Filter Bar */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 space-y-3">
+      {/* Search, Filter Pills & Grid/List Toggle */}
+      <section className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[240px]">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search name, EMP ID, pod, skill or brand..."
               aria-label="Search team"
-              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2 pl-10 pr-9 text-sm text-zinc-900 focus:border-[var(--accent-lavender)] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
                 aria-label="Clear team search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-main)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -380,7 +421,7 @@ export default function TeamPage() {
             aria-label="Filter by pod"
             value={podFilter}
             onChange={(e) => setPodFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
           >
             <option value="ALL">All pods</option>
             {pods.map((p) => (
@@ -389,15 +430,58 @@ export default function TeamPage() {
               </option>
             ))}
           </select>
+
+          <select
+            aria-label="Filter by brand"
+            value={brandFilter}
+            onChange={(e) => setBrandFilter(e.target.value)}
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
+          >
+            <option value="ALL">All brands</option>
+            {brandOptions.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+
+          <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1" role="group" aria-label="View layout">
+            <button
+              type="button"
+              onClick={() => setViewLayout("grid")}
+              aria-label="Grid view"
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                viewLayout === "grid"
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              Grid
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewLayout("list")}
+              aria-label="List view"
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                viewLayout === "list"
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+              List
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: "ALL", label: "Everyone" },
-            { id: "FREE_TO_ASSIGN", label: "Free to assign (<70%)" },
-            { id: "PARTIALLY_AVAILABLE", label: "Busy (70%+)" },
-            { id: "FULLY_OCCUPIED", label: "Full capacity" },
-            { id: "ON_LEAVE", label: "Away on leave" },
+            { id: "FREE_TO_ASSIGN", label: "Free to assign" },
+            { id: "PARTIALLY_AVAILABLE", label: "Busy" },
+            { id: "FULLY_OCCUPIED", label: "Full" },
+            { id: "ON_LEAVE", label: "On leave" },
           ].map((pill) => (
             <button
               key={pill.id}
@@ -405,8 +489,8 @@ export default function TeamPage() {
               onClick={() => setAvailabilityFilter(pill.id)}
               className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
                 availabilityFilter === pill.id
-                  ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                  : "bg-[var(--bg-page)] text-zinc-600 hover:text-zinc-900"
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                  : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
               {pill.label}
@@ -418,24 +502,119 @@ export default function TeamPage() {
         </div>
       </section>
 
-      {/* Team Card Grid */}
+      {/* Team Directory: Card Grid or List */}
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white"
+              className="surface-card h-48 animate-pulse"
             />
           ))}
         </div>
       ) : visibleEmployees.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-12 text-center space-y-2">
-          <Users className="mx-auto h-8 w-8 text-zinc-400" />
-          <p className="text-sm font-bold text-zinc-900">No one matches your search</p>
-          <p className="text-xs text-zinc-500">
-            Clear your search or try switching the availability filter.
+        <div className="surface-card p-12 text-center space-y-2">
+          <Users className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
+          <p className="text-sm font-medium text-[var(--text-main)]">No one matches your search</p>
+          <p className="text-xs text-[var(--text-muted)]">
+            Clear your search or try switching the pod, brand or availability filter.
           </p>
         </div>
+      ) : viewLayout === "list" ? (
+        <section className="surface-card overflow-x-auto">
+          <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
+                <th className="px-4 py-3 font-semibold">Team member</th>
+                <th className="px-4 py-3 font-semibold">Pod</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 font-semibold">Availability</th>
+                <th className="px-4 py-3 font-semibold">Brands &amp; skills</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {visibleEmployees.map((emp) => {
+                const bw = emp.bandwidth;
+                const brandCount = new Set(emp.assignments.map((a) => a.brandProcess.brand.id)).size;
+                const initials = emp.name
+                  .split(" ")
+                  .map((p) => p[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                const badge = bw?.isFreeToAssign
+                  ? {
+                      text: "Free to assign",
+                      cls: "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]",
+                    }
+                  : bw?.availabilityStatus === "ON_LEAVE"
+                  ? {
+                      text: "On leave",
+                      cls: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]",
+                    }
+                  : bw?.availabilityStatus === "INACTIVE"
+                  ? {
+                      text: "Inactive",
+                      cls: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]",
+                    }
+                  : {
+                      text: "Busy",
+                      cls: "bg-[var(--accent-soft)] text-[var(--text-main)]",
+                    };
+                return (
+                  <tr
+                    key={emp.id}
+                    onClick={() => {
+                      setDrawerDefaultTab("overview");
+                      setSelectedEmp(emp);
+                    }}
+                    className="cursor-pointer hover:bg-[var(--accent-soft)]/40"
+                  >
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-dark)] text-[11px] font-bold text-[var(--accent-primary)]">
+                          {initials}
+                        </span>
+                        <div>
+                          <p className="font-semibold text-[var(--text-main)]">{emp.name}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
+                            {emp.roleTitle} · {emp.employeeCode ?? "—"}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-main)]">{emp.pod?.name ?? "No pod"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                        {badge.text}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 font-medium text-[var(--text-main)]">
+                      {bw ? `${bw.availablePercent}% free (${bw.remainingBandwidth}u)` : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-muted)]">
+                      {brandCount} brands · {emp.skills.map((s) => s.process.code).join(", ") || "None"}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDrawerDefaultTab("overview");
+                          setSelectedEmp(emp);
+                        }}
+                        className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-1 font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                      >
+                        Open
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
       ) : (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleEmployees.map((emp) => {
@@ -457,68 +636,140 @@ export default function TeamPage() {
                 }
               : bw?.availabilityStatus === "ON_LEAVE"
               ? {
-                  text: "Away on leave",
+                  text: "On leave",
                   cls: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]",
                 }
               : bw?.availabilityStatus === "FULLY_OCCUPIED"
-              ? { text: "Full", cls: "bg-zinc-100 text-zinc-700" }
+              ? {
+                  text: "Busy",
+                  cls: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]",
+                }
               : bw?.availabilityStatus === "INACTIVE"
               ? {
                   text: "Inactive",
                   cls: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]",
                 }
               : {
-                  text: "Busy (70%+)",
-                  cls: "bg-[var(--accent-lavender-soft)] text-[#1C1C21]",
+                  text: "Busy",
+                  cls: "bg-[var(--accent-soft)] text-[var(--text-main)]",
                 };
 
+            const menuOpen = openMenuEmpId === emp.id;
+
             return (
-              <button
+              <div
                 key={emp.id}
-                type="button"
-                onClick={() => setSelectedEmp(emp)}
-                className="text-left rounded-2xl border border-[var(--border-subtle)] bg-white p-5 hover:border-zinc-400 transition-all space-y-4"
+                role="button"
+                tabIndex={0}
+                onClick={() => {
+                  setOpenMenuEmpId(null);
+                  setDrawerDefaultTab("overview");
+                  setSelectedEmp(emp);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setDrawerDefaultTab("overview");
+                    setSelectedEmp(emp);
+                  }
+                }}
+                className="surface-card relative text-left p-5 cursor-pointer hover:shadow-md transition-all space-y-4"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1C1C21] text-xs font-bold text-[var(--accent-lavender)]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
                       {initials}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-zinc-900">
+                      <p className="truncate text-sm font-semibold text-[var(--text-main)]">
                         {emp.name}
                       </p>
                       <p className="truncate text-xs text-[var(--text-muted)]">
-                        {emp.employeeCode ?? "—"} · {emp.roleTitle}
+                        {emp.roleTitle} · {emp.pod?.name ?? "No pod"}
                       </p>
                     </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
-                  >
-                    {badge.text}
-                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                    >
+                      {badge.text}
+                    </span>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        aria-label={`More actions for ${emp.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setOpenMenuEmpId(menuOpen ? null : emp.id);
+                        }}
+                        className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-main)]"
+                      >
+                        <MoreVertical className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      {menuOpen && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute right-0 top-8 z-20 w-40 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-1.5 shadow-lg text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuEmpId(null);
+                              setDrawerDefaultTab("overview");
+                              setSelectedEmp(emp);
+                            }}
+                            className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                          >
+                            View profile
+                          </button>
+                          {viewMode === "MANAGER" && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuEmpId(null);
+                                  openEditEmployee(emp);
+                                }}
+                                className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                              >
+                                Edit details
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuEmpId(null);
+                                  setDrawerDefaultTab("feedback");
+                                  setSelectedEmp(emp);
+                                }}
+                                className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                              >
+                                Give feedback
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 {bw && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-[var(--text-muted)]">
-                        {emp.pod?.name ?? "No pod"}
-                        {emp.ledPod ? " · Pod lead" : ""}
-                      </span>
-                      <span className="font-semibold text-zinc-800">
-                        {bw.availablePercent}% free · {bw.remainingBandwidth}u capacity
+                      <span className="text-[var(--text-muted)]">Availability</span>
+                      <span className="font-semibold text-[var(--text-main)]">
+                        {bw.availablePercent}% free · {bw.remainingBandwidth}u left
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-100">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
                       <div
                         className={`h-full rounded-full ${
                           bw.occupiedPercent >= 100
-                            ? "bg-red-500"
+                            ? "bg-[var(--status-gap)]"
                             : bw.occupiedPercent >= 70
-                            ? "bg-amber-500"
-                            : "bg-emerald-500"
+                            ? "bg-[var(--status-risk)]"
+                            : "bg-[var(--status-covered)]"
                         }`}
                         style={{ width: `${Math.min(100, bw.occupiedPercent)}%` }}
                       />
@@ -526,17 +777,24 @@ export default function TeamPage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-xs text-zinc-600">
-                  <span>{brandCount} brands</span>
-                  <span>{emp.activeTasksCount ?? 0} open tasks</span>
+                {/* Pale Slate Info Panel (Lavender-free) */}
+                <div className="rounded-2xl bg-[var(--accent-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-[var(--text-main)] truncate">
+                      {brandCount} brands · {emp.activeTasksCount ?? 0} open tasks
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)] truncate">
+                      Skills: {emp.skills.map((s) => s.process.code).join(", ") || "None"}
+                    </p>
+                  </div>
                   {fairnessMap[emp.id] && (
-                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                      <Award className="h-3.5 w-3.5" />
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-card-solid)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--status-covered)]">
+                      <Award className="h-3.5 w-3.5" aria-hidden="true" />
                       {fairnessMap[emp.id].fairnessScore}
                     </span>
                   )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </section>
@@ -544,9 +802,11 @@ export default function TeamPage() {
 
       {/* 6-Tab Profile Drawer */}
       <EmployeeProfileDrawer
+        key={`${selectedEmp?.id ?? "none"}-${drawerDefaultTab}`}
         employee={selectedEmp}
         fairnessScore={selectedEmp ? fairnessMap[selectedEmp.id] ?? null : null}
         isManager={viewMode === "MANAGER"}
+        defaultTab={drawerDefaultTab}
         onClose={() => setSelectedEmp(null)}
         onEdit={(emp) => openEditEmployee(emp)}
         onDelete={(emp) => void handleDeleteEmployee(emp)}
@@ -725,8 +985,8 @@ export default function TeamPage() {
                         }
                         className={`rounded-full px-3 py-1 font-semibold border ${
                           active
-                            ? "bg-[var(--accent-lavender)] text-[#1C1C21] border-transparent"
-                            : "bg-white text-zinc-600 border-[var(--border-subtle)]"
+                            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-transparent"
+                            : "bg-[var(--bg-card-solid)] text-[var(--text-muted)] border-[var(--border-subtle)]"
                         }`}
                       >
                         {d}
@@ -786,7 +1046,7 @@ export default function TeamPage() {
                 <button
                   type="submit"
                   disabled={savingEmp}
-                  className="rounded-full bg-[var(--accent-lavender)] px-5 py-2 font-bold text-[#1C1C21]"
+                  className="rounded-full bg-[var(--accent-primary)] px-5 py-2 font-bold text-[var(--accent-primary-text)]"
                 >
                   {savingEmp ? "Saving..." : editingEmp ? "Save changes" : "Add person"}
                 </button>
@@ -874,7 +1134,7 @@ export default function TeamPage() {
               <button
                 type="submit"
                 disabled={savingPod}
-                className="rounded-full bg-[var(--accent-lavender)] px-4 py-2 font-bold text-[#1C1C21]"
+                className="rounded-full bg-[var(--accent-primary)] px-4 py-2 font-bold text-[var(--accent-primary-text)]"
               >
                 {savingPod ? "Creating..." : "Create pod"}
               </button>

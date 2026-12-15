@@ -62,7 +62,8 @@ interface PodOption {
 const ATT_STYLE: Record<AttendanceStatus, string> = {
   PRESENT: "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-emerald-200",
   LATE: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-amber-200",
-  HALF_DAY: "bg-[var(--accent-lavender-soft)] text-[#1C1C21] border-[var(--accent-lavender)]/40",
+  HALF_DAY:
+    "bg-[var(--accent-soft)] text-[var(--text-main)] border-[var(--border-subtle)]",
   ABSENT: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-red-200",
 };
 
@@ -227,43 +228,43 @@ export default function AttendancePage() {
 
       {/* 4 Summary Cards */}
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-lavender-soft)] p-5">
-          <p className="text-xs font-semibold text-[#1C1C21]">Present (this month)</p>
-          <p className="mt-2 text-3xl font-bold text-[#1C1C21]">{summary?.present ?? 0}</p>
-          <p className="mt-1 text-xs text-zinc-700">
+        <div className="surface-card p-5">
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Present (this month)</p>
+          <p className="mt-2 text-3xl font-light text-[var(--status-covered)]">{summary?.present ?? 0}</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Late: {summary?.late ?? 0} · Half day: {summary?.halfDay ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             Not checked in ({date})
           </p>
-          <p className="mt-2 text-3xl font-bold text-amber-700">
+          <p className="mt-2 text-3xl font-light text-[var(--status-risk)]">
             {summary?.unmarkedOnDay ?? 0}
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Absent this month: {summary?.absent ?? 0}
           </p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             Planned to work ({date})
           </p>
-          <p className="mt-2 text-3xl font-bold text-zinc-900">
+          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">
             {summary?.scheduledWorkingOnDay ?? 0}
           </p>
-          <p className="mt-1 text-xs text-zinc-500">From generated schedule</p>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">From generated schedule</p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             Away / Rest ({date})
           </p>
-          <p className="mt-2 text-3xl font-bold text-zinc-900">
+          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">
             {(summary?.onApprovedLeaveOnDay ?? 0) +
               (summary?.weeklyOffOnDay ?? 0) +
               (summary?.holidayOnDay ?? 0)}
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             {summary?.onApprovedLeaveOnDay ?? 0} leave · {summary?.weeklyOffOnDay ?? 0} rest
           </p>
         </div>
@@ -298,7 +299,7 @@ export default function AttendancePage() {
                 onClick={() =>
                   void markAttendance(myRow.employee.id, "PRESENT", "Checked in present")
                 }
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 Check in present
@@ -425,8 +426,8 @@ export default function AttendancePage() {
                                   onClick={() => void markAttendance(row.employee.id, st)}
                                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
                                     row.attendanceStatus === st
-                                      ? "bg-[var(--accent-lavender)] text-[#1C1C21] border-transparent"
-                                      : "bg-white text-zinc-600 border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+                                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-transparent"
+                                      : "bg-[var(--bg-card-solid)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
                                   }`}
                                 >
                                   {st === "HALF_DAY"

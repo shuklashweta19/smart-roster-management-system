@@ -134,12 +134,17 @@ export default function ConflictsPage() {
   const activeItem = filtered[selectedIdx] ?? filtered[0] ?? null;
 
   useEffect(() => {
-    const bpId = activeItem?.brandProcessId ?? activeItem?.brandProcess?.id;
     let active = true;
     (async () => {
       await Promise.resolve();
       if (!active) return;
-      if (!activeItem || !bpId) {
+      if (!activeItem) {
+        setSuggestions([]);
+        setHandover(null);
+        return;
+      }
+      const bpId = activeItem.brandProcessId ?? activeItem.brandProcess?.id;
+      if (!bpId) {
         setSuggestions([]);
         setHandover(null);
         return;
@@ -296,7 +301,7 @@ export default function ConflictsPage() {
                   type="button"
                   disabled={running}
                   onClick={handleGenerate}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
                 >
                   <Play className="h-3.5 w-3.5" />
                   Build this month&apos;s schedule
@@ -320,33 +325,33 @@ export default function ConflictsPage() {
 
       {/* 3 KPI Summary Cards */}
       <section className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             Nobody covering / urgent gaps
           </p>
-          <p className="mt-2 text-3xl font-bold text-red-600">{gapCount}</p>
+          <p className="mt-2 text-3xl font-light text-[var(--status-gap)]">{gapCount}</p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             At risk (no named backup)
           </p>
-          <p className="mt-2 text-3xl font-bold text-amber-700">{riskCount}</p>
+          <p className="mt-2 text-3xl font-light text-[var(--status-risk)]">{riskCount}</p>
         </div>
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+        <div className="surface-card p-5">
           <p className="text-xs font-semibold text-[var(--text-muted)]">
             Soft preference notes
           </p>
-          <p className="mt-2 text-3xl font-bold text-zinc-900">{infoCount}</p>
+          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">{infoCount}</p>
         </div>
       </section>
 
       {/* Active Filter Pill Tabs */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-3 flex flex-wrap items-center gap-2">
+      <div className="surface-card p-2.5 flex flex-wrap items-center gap-2">
         {[
           { id: "ALL" as const, label: `All (${scopedConflicts.length})` },
-          { id: "GAP" as const, label: `Urgent gaps (${gapCount})` },
+          { id: "GAP" as const, label: `Urgent (${gapCount})` },
           { id: "AT_RISK" as const, label: `At risk (${riskCount})` },
-          { id: "INFO" as const, label: `Preference notes (${infoCount})` },
+          { id: "INFO" as const, label: `Notes (${infoCount})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -357,8 +362,8 @@ export default function ConflictsPage() {
             }}
             className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
               severityFilter === t.id
-                ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                : "bg-[var(--bg-page)] text-zinc-600 hover:text-zinc-900"
+                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
             }`}
           >
             {t.label}
@@ -366,35 +371,39 @@ export default function ConflictsPage() {
         ))}
       </div>
 
-      {/* Split Layout: Left Issue List + Right Detail & Ranked Cover Suggestions */}
+      {/* Split Layout: Left Dark Issue List + Right Slate-Blue Detail Panel */}
       {loading ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-8 text-center text-sm text-zinc-500">
+        <div className="surface-card p-8 text-center text-sm text-[var(--text-muted)]">
           Checking schedule...
         </div>
       ) : !data?.exists ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-          <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" />
-          <p className="mt-3 text-base font-bold text-zinc-900">
+        <div className="surface-card border-dashed p-10 text-center">
+          <AlertTriangle className="mx-auto h-8 w-8 text-[var(--status-risk)]" />
+          <p className="mt-3 text-base font-medium text-[var(--text-main)]">
             No schedule built for {monthKey} yet
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             Click <strong>Build this month&apos;s schedule</strong> above to scan for gaps.
           </p>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-10 text-center">
-          <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
-          <p className="mt-3 text-base font-bold text-zinc-900">
+        <div className="surface-card p-10 text-center">
+          <CheckCircle2 className="mx-auto h-8 w-8 text-[var(--status-covered)]" />
+          <p className="mt-3 text-base font-medium text-[var(--text-main)]">
             Nothing needs attention here
           </p>
-          <p className="mt-1 text-xs text-zinc-500">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             All filtered days are covered cleanly.
           </p>
         </div>
       ) : (
-        <section className="grid gap-6 lg:grid-cols-12">
-          {/* Left Issue List */}
-          <div className="lg:col-span-5 space-y-2.5 max-h-[680px] overflow-y-auto pr-1">
+        <section className="grid gap-6 lg:grid-cols-12 items-start">
+          {/* Left Dark Issue List */}
+          <div className="lg:col-span-5 panel-dark p-4 space-y-2.5 max-h-[700px] overflow-y-auto">
+            <div className="px-1 pb-1 flex items-center justify-between text-xs text-[var(--text-on-dark-muted)]">
+              <span>{filtered.length} item(s)</span>
+              <span>Click one to review</span>
+            </div>
             {filtered.map((item, idx) => {
               const isSelected = activeItem === item;
               return (
@@ -404,8 +413,8 @@ export default function ConflictsPage() {
                   onClick={() => setSelectedIdx(idx)}
                   className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
                     isSelected
-                      ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)]/50 ring-1 ring-[#1C1C21]"
-                      : "border-[var(--border-subtle)] bg-white hover:border-zinc-300"
+                      ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                      : "border-white/10 bg-white/5 hover:bg-white/10"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -414,21 +423,21 @@ export default function ConflictsPage() {
                         item.severity === "GAP"
                           ? "gap"
                           : item.severity === "AT_RISK"
-                          ? "at_risk"
-                          : "info"
+                            ? "at_risk"
+                            : "info"
                       }
                       label={humanConflictLabel(item.conflictType)}
                     />
-                    <span className="text-xs font-semibold text-zinc-600">
+                    <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
                       {formatDateISO(item.date)}
                     </span>
                   </div>
-                  <p className="text-sm font-bold text-zinc-900">
+                  <p className="text-sm font-medium text-[var(--text-on-dark)]">
                     {item.brandProcess
                       ? `${item.brandProcess.brand.name} · ${item.brandProcess.process.code}`
                       : item.employee?.name ?? item.title}
                   </p>
-                  <p className="text-xs text-zinc-600 line-clamp-2">
+                  <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
                     {item.explanation}
                   </p>
                 </button>
@@ -436,43 +445,47 @@ export default function ConflictsPage() {
             })}
           </div>
 
-          {/* Right Detail & Cover Suggestions */}
-          <div className="lg:col-span-7 space-y-4">
+          {/* Right Slate-Blue Detail & Cover Suggestions Panel */}
+          <div className="lg:col-span-7 panel-slate p-6 space-y-5">
             {activeItem && (
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-5">
-                <div className="space-y-2 pb-4 border-b border-[var(--border-subtle)]">
+              <>
+                <div className="space-y-2 pb-4 border-b border-[var(--text-on-slate)]/15">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
                       status={
                         activeItem.severity === "GAP"
                           ? "gap"
                           : activeItem.severity === "AT_RISK"
-                          ? "at_risk"
-                          : "info"
+                            ? "at_risk"
+                            : "info"
                       }
                       label={humanConflictLabel(activeItem.conflictType)}
                     />
-                    <span className="text-xs font-semibold text-zinc-600">
+                    <span className="text-xs font-semibold text-[var(--text-on-slate)]">
                       {formatDateISO(activeItem.date)}
                     </span>
                   </div>
-                  <h2 className="text-lg font-bold text-zinc-900">
+                  <h2 className="text-lg font-medium text-[var(--text-on-slate)]">
                     {activeItem.brandProcess
                       ? `${activeItem.brandProcess.brand.name} (${activeItem.brandProcess.process.name})`
                       : activeItem.employee?.name ?? activeItem.title}
                   </h2>
-                  <p className="text-sm text-zinc-600">{activeItem.explanation}</p>
+                  <p className="text-sm text-[var(--text-on-slate)]/90">
+                    {activeItem.explanation}
+                  </p>
                 </div>
 
                 {activeItem.brandProcessId || activeItem.brandProcess?.id ? (
                   <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-on-slate)]">
                       Best people to cover this shift
                     </h3>
                     {loadingCover ? (
-                      <p className="text-xs text-zinc-500">Finding qualified team members...</p>
+                      <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs text-[var(--text-muted)]">
+                        Finding qualified team members...
+                      </p>
                     ) : suggestions.length === 0 ? (
-                      <p className="rounded-xl bg-[var(--bg-page)] p-3 text-xs text-zinc-600">
+                      <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs text-[var(--text-main)]">
                         Everyone trained for this process is away or at full daily capacity.
                       </p>
                     ) : (
@@ -484,24 +497,24 @@ export default function ConflictsPage() {
                           return (
                             <div
                               key={s.employeeId}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/60 p-3.5 text-xs"
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card-solid)] p-3.5 text-xs shadow-xs"
                             >
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-zinc-900 text-sm">
+                                  <span className="font-semibold text-[var(--text-main)] text-sm">
                                     {s.employeeName}
                                   </span>
                                   {freeUnder70 && (
-                                    <span className="rounded-full bg-[var(--status-covered-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--status-covered-text)]">
+                                    <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--status-covered-text)]">
                                       Free to assign
                                     </span>
                                   )}
-                                  <span className="text-zinc-500">
+                                  <span className="text-[var(--text-muted)]">
                                     {s.currentLoad}/{s.dailyWorkloadLimit} → {s.projectedLoad}/
                                     {s.dailyWorkloadLimit} load
                                   </span>
                                 </div>
-                                <p className="text-zinc-600">{s.reasons.join(" · ")}</p>
+                                <p className="text-[var(--text-muted)]">{s.reasons.join(" · ")}</p>
                               </div>
 
                               {viewMode === "MANAGER" && (
@@ -509,7 +522,7 @@ export default function ConflictsPage() {
                                   type="button"
                                   disabled={applyingId === s.employeeId}
                                   onClick={() => void applyCover(s.employeeId)}
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-1.5 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-1.5 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
                                 >
                                   <UserCheck className="h-3.5 w-3.5" />
                                   {applyingId === s.employeeId ? "Assigning..." : "Assign cover"}
@@ -530,7 +543,7 @@ export default function ConflictsPage() {
                     onUpdated={() => void loadRosterSummary(monthKey)}
                   />
                 )}
-              </div>
+              </>
             )}
           </div>
         </section>

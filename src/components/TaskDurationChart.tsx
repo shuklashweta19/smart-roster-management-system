@@ -12,6 +12,7 @@ export interface TaskDurationChartProps {
   startDate?: string | null;
   deadline?: string | null;
   compact?: boolean;
+  dark?: boolean;
 }
 
 export function TaskDurationChart({
@@ -22,6 +23,7 @@ export function TaskDurationChart({
   startDate,
   deadline,
   compact = false,
+  dark = false,
 }: TaskDurationChartProps) {
   const m = computeTaskDurationMetrics({
     status,
@@ -54,26 +56,30 @@ export function TaskDurationChart({
     <div className="space-y-1.5" title={tooltipText}>
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-3 text-zinc-600">
+          <div
+            className={`flex flex-wrap items-center gap-3 ${
+              dark ? "text-[var(--text-on-dark-muted)]" : "text-[var(--text-muted)]"
+            }`}
+          >
             <span>
               Planned:{" "}
-              <strong className="text-zinc-900">
+              <strong className={dark ? "text-[var(--text-on-dark)]" : "text-[var(--text-main)]"}>
                 {formatMinutesAsHours(m.estimatedMinutes)}
               </strong>
             </span>
             <span>
               Logged:{" "}
-              <strong className="text-zinc-900">
+              <strong className={dark ? "text-[var(--text-on-dark)]" : "text-[var(--text-main)]"}>
                 {formatMinutesAsHours(m.actualMinutes)}
               </strong>
             </span>
             {m.additionalMinutes > 0 && (
-              <span className="font-semibold text-orange-700">
+              <span className="font-semibold text-[var(--status-risk)]">
                 Extra time: +{formatMinutesAsHours(m.additionalMinutes)}
               </span>
             )}
             {m.remainingMinutes > 0 && !m.isNotStarted && status !== "COMPLETED" && (
-              <span className="text-zinc-500">
+              <span>
                 Left: {formatMinutesAsHours(m.remainingMinutes)}
               </span>
             )}
@@ -82,8 +88,10 @@ export function TaskDurationChart({
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 m.isOverdue
-                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border border-red-200"
-                  : "bg-[var(--bg-page)] text-zinc-600 border border-[var(--border-subtle)]"
+                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border border-[var(--status-gap)]/30"
+                  : dark
+                    ? "bg-white/10 text-[var(--text-on-dark)] border border-white/15"
+                    : "bg-[var(--accent-soft)] text-[var(--text-muted)] border border-[var(--border-subtle)]"
               }`}
             >
               {m.isOverdue ? `Past due (${m.deadlineIso})` : `Due ${m.deadlineIso}`}
@@ -94,24 +102,26 @@ export function TaskDurationChart({
 
       {/* Green = Planned duration, Orange = Time beyond plan, Red = Not started by start date */}
       <div
-        className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 flex"
+        className={`h-2.5 w-full overflow-hidden rounded-full flex ${
+          dark ? "bg-white/15" : "bg-[var(--accent-soft)]"
+        }`}
         role="img"
         aria-label={tooltipText}
         title={tooltipText}
       >
         {m.missedStartDate ? (
-          <div className="h-full w-full rounded-full bg-red-500" />
+          <div className="h-full w-full rounded-full bg-[var(--status-gap)]" />
         ) : m.isNotStarted ? (
-          <div className="h-full w-1/4 rounded-full bg-zinc-300" />
+          <div className="h-full w-1/4 rounded-full bg-[var(--priority-low-text)]/45" />
         ) : (
           <>
             <div
-              className="h-full bg-emerald-500 transition-all"
+              className="h-full bg-[var(--status-covered)] transition-all"
               style={{ width: `${Math.max(5, m.plannedBarPercent)}%` }}
             />
             {m.overrunBarPercent > 0 && (
               <div
-                className="h-full bg-orange-500 transition-all"
+                className="h-full bg-[var(--status-risk)] transition-all"
                 style={{ width: `${Math.max(5, m.overrunBarPercent)}%` }}
               />
             )}
@@ -120,27 +130,31 @@ export function TaskDurationChart({
       </div>
 
       {!compact && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+            dark ? "text-[var(--text-on-dark-muted)]" : "text-[var(--text-muted)]"
+          }`}
+        >
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="h-2 w-2 rounded-full bg-[var(--status-covered)]" />
               Planned ({formatMinutesAsHours(m.estimatedMinutes)})
             </span>
             {m.additionalMinutes > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-orange-700 font-medium">
-                <span className="h-2 w-2 rounded-full bg-orange-500" />
+              <span className="inline-flex items-center gap-1.5 text-[var(--status-risk)] font-medium">
+                <span className="h-2 w-2 rounded-full bg-[var(--status-risk)]" />
                 Extra taken (+{formatMinutesAsHours(m.additionalMinutes)})
               </span>
             )}
             {m.missedStartDate && (
-              <span className="inline-flex items-center gap-1.5 text-red-700 font-medium">
-                <span className="h-2 w-2 rounded-full bg-red-500" />
+              <span className="inline-flex items-center gap-1.5 text-[var(--status-gap)] font-medium">
+                <span className="h-2 w-2 rounded-full bg-[var(--status-gap)]" />
                 Not started by {m.startDateIso ?? "today"}
               </span>
             )}
           </div>
           {m.startDateIso && (
-            <span className="text-zinc-400">
+            <span className="opacity-75">
               {m.startDateIso} → {m.deadlineIso ?? "Open"}
             </span>
           )}

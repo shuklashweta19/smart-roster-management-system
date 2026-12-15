@@ -26,9 +26,9 @@ export default function SettingsPage() {
         helpAnchor="settings"
       />
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-5">
+      <section className="surface-card p-6 space-y-5">
         <div>
-          <h2 className="text-base font-bold text-zinc-900">Workspace view</h2>
+          <h2 className="text-base font-medium text-[var(--text-main)]">Workspace view</h2>
           <p className="mt-1 text-xs text-[var(--text-muted)]">
             Try both roles at any time to preview how managers and specialists experience the workspace.
           </p>
@@ -40,14 +40,14 @@ export default function SettingsPage() {
             onClick={() => setViewMode("MANAGER")}
             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-colors ${
               viewMode === "MANAGER"
-                ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)]"
-                : "border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] hover:bg-[var(--accent-soft)]/60"
             }`}
           >
-            <ShieldCheck className="h-5 w-5 text-[#1C1C21] mt-0.5 shrink-0" />
+            <ShieldCheck className="h-5 w-5 text-[var(--text-main)] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-bold text-zinc-900">Manager view</p>
-              <p className="mt-0.5 text-xs text-zinc-600">
+              <p className="text-sm font-semibold text-[var(--text-main)]">Manager view</p>
+              <p className="mt-0.5 text-xs opacity-85">
                 Build schedules, manage pods &amp; brands, review gaps, assign tasks and send private feedback.
               </p>
             </div>
@@ -58,14 +58,14 @@ export default function SettingsPage() {
             onClick={() => setViewMode("EMPLOYEE")}
             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-colors ${
               viewMode === "EMPLOYEE"
-                ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)]"
-                : "border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] hover:bg-[var(--accent-soft)]/60"
             }`}
           >
-            <UserCheck className="h-5 w-5 text-[#1C1C21] mt-0.5 shrink-0" />
+            <UserCheck className="h-5 w-5 text-[var(--text-main)] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-bold text-zinc-900">Employee view</p>
-              <p className="mt-0.5 text-xs text-zinc-600">
+              <p className="text-sm font-semibold text-[var(--text-main)]">Employee view</p>
+              <p className="mt-0.5 text-xs opacity-85">
                 Check in daily, start assigned tasks, view your schedule calendar and read feedback.
               </p>
             </div>

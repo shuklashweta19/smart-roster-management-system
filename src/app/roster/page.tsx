@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Play,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   Layers,
   User,
   X,
+  ArrowRight,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
@@ -418,6 +420,7 @@ export default function RosterPage() {
   const conflicts = data?.roster?.conflicts ?? [];
   const gapCount = conflicts.filter((c) => c.severity === "GAP").length;
   const riskCount = conflicts.filter((c) => c.severity === "AT_RISK").length;
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const focusedEmployee =
     effectiveViewTab === "employee"
@@ -462,7 +465,7 @@ export default function RosterPage() {
                       ? "Reopen as a draft before rebuilding"
                       : "Build this month's schedule"
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-45"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-45"
                 >
                   <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   {data?.exists ? "Rebuild draft schedule" : "Build this month's schedule"}
@@ -518,7 +521,7 @@ export default function RosterPage() {
       )}
 
       {/* Status & Horizon Bar */}
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           {data?.exists && (
             <StatusBadge
@@ -531,7 +534,7 @@ export default function RosterPage() {
               type="button"
               disabled={busy}
               onClick={handleRevalidate}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-[var(--bg-page)] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Check rules again
@@ -540,9 +543,9 @@ export default function RosterPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Month / Week / Day Toggle (Image 2) */}
+          {/* Month / Week / Day Toggle */}
           {data?.exists && effectiveViewTab !== "employee" && (
-            <div className="inline-flex rounded-full bg-[var(--bg-page)] p-1">
+            <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1">
               {(["month", "week", "day"] as const).map((h) => (
                 <button
                   key={h}
@@ -551,10 +554,10 @@ export default function RosterPage() {
                     setHorizon(h);
                     setHorizonIndex(0);
                   }}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition-colors ${
                     horizon === h
-                      ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                      : "text-zinc-600 hover:text-zinc-900"
+                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
                   }`}
                 >
                   {h}
@@ -640,8 +643,8 @@ export default function RosterPage() {
                 onClick={() => setViewTab(item.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                    : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
+                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                    : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -661,7 +664,7 @@ export default function RosterPage() {
                 aria-label="Filter by pod"
                 value={podFilter}
                 onChange={(e) => setPodFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
               >
                 <option value="ALL">All Pods</option>
                 {(data.pods ?? []).map((p) => (
@@ -675,7 +678,7 @@ export default function RosterPage() {
                 aria-label="Filter by brand"
                 value={brandFilter}
                 onChange={(e) => setBrandFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
               >
                 <option value="ALL">All Brands</option>
                 {(data.brands ?? []).map((b) => (
@@ -689,7 +692,7 @@ export default function RosterPage() {
                 aria-label="Filter by process"
                 value={processFilter}
                 onChange={(e) => setProcessFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
               >
                 <option value="ALL">All Processes</option>
                 {(data.processes ?? []).map((pr) => (
@@ -703,7 +706,7 @@ export default function RosterPage() {
                 aria-label="Filter by employee"
                 value={employeeFilter}
                 onChange={(e) => setEmployeeFilter(e.target.value)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
               >
                 <option value="ALL">All Employees</option>
                 {(data.employees ?? []).map((emp) => (
@@ -725,7 +728,7 @@ export default function RosterPage() {
                     setProcessFilter("ALL");
                     setEmployeeFilter("ALL");
                   }}
-                  className="text-xs font-medium text-[#065F46] hover:underline"
+                  className="text-xs font-semibold text-[var(--status-covered)] hover:underline"
                 >
                   Clear filters
                 </button>
@@ -733,16 +736,16 @@ export default function RosterPage() {
             </div>
           )}
 
-          {/* Compact Issues Strip (no childish code legend banner) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-white px-4 py-2.5 text-xs">
-            <span className="text-zinc-600">
-              Tap any day to edit status or coverage · Hover for full details
+          {/* Compact Issues Strip (Side Panel Toggle) */}
+          <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
+            <span className="text-[var(--text-muted)]">
+              Tap any day to edit status or coverage · Hover for plain-English details
             </span>
 
             <button
               type="button"
               onClick={() => setShowConflictsPanel((p) => !p)}
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] px-3 py-1 hover:bg-[var(--bg-page)]"
+              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-1 hover:bg-[var(--accent-soft)]"
             >
               <StatusBadge
                 status={gapCount > 0 ? "gap" : riskCount > 0 ? "at_risk" : "covered"}
@@ -754,68 +757,25 @@ export default function RosterPage() {
                     : "All covered"
                 }
               />
-              <span className="font-semibold text-zinc-700">
-                {showConflictsPanel ? "Hide" : "Review"}
+              <span className="font-semibold text-[var(--text-main)]">
+                {showConflictsPanel ? "Hide side panel" : "Gap details"}
               </span>
             </button>
           </div>
-
-          {showConflictsPanel && (
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 space-y-2 max-h-64 overflow-y-auto">
-              <p className="text-xs font-bold text-zinc-900">
-                Items needing attention ({conflicts.length})
-              </p>
-              {conflicts.length === 0 ? (
-                <p className="text-xs text-emerald-700">
-                  Everything looks healthy for {monthKey}.
-                </p>
-              ) : (
-                <ul className="space-y-1.5 text-xs">
-                  {conflicts.map((c, idx) => (
-                    <li
-                      key={`${c.date}-${c.conflictType}-${idx}`}
-                      className="flex flex-wrap items-start gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] p-2.5"
-                    >
-                      <StatusBadge
-                        status={
-                          c.severity === "GAP"
-                            ? "gap"
-                            : c.severity === "AT_RISK"
-                              ? "at_risk"
-                              : "info"
-                        }
-                        label={
-                          c.severity === "GAP"
-                            ? "Nobody covering"
-                            : c.severity === "AT_RISK"
-                            ? "At risk"
-                            : "Note"
-                        }
-                      />
-                      <span className="font-semibold text-zinc-800">
-                        {c.date.slice(0, 10)}
-                      </span>
-                      <span className="text-zinc-700">{c.explanation}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-8 text-center text-sm text-zinc-500">
+        <div className="surface-card p-8 text-center text-sm text-[var(--text-muted)]">
           Loading schedule...
         </div>
       ) : !data?.exists ? (
-        <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-          <AlertTriangle className="mx-auto h-8 w-8 text-amber-600" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-bold text-zinc-900">
+        <div className="surface-card border-dashed p-10 text-center">
+          <AlertTriangle className="mx-auto h-8 w-8 text-[var(--status-risk)]" aria-hidden="true" />
+          <h2 className="mt-3 text-base font-medium text-[var(--text-main)]">
             No schedule built for {monthKey} yet
           </h2>
-          <p className="mt-1 text-sm text-zinc-600">
+          <p className="mt-1 text-sm text-[var(--text-muted)]">
             Click <strong>Build this month&apos;s schedule</strong> in the header above to plan every team member and brand.
           </p>
         </div>
@@ -836,14 +796,14 @@ export default function RosterPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <div className="inline-flex rounded-full bg-[var(--bg-page)] p-1 mr-2">
+                    <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1 mr-2">
                       <button
                         type="button"
                         onClick={() => setEmpCalMode("calendar")}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                           empCalMode === "calendar"
-                            ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                            : "text-zinc-500"
+                            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                            : "text-[var(--text-muted)]"
                         }`}
                       >
                         Calendar
@@ -851,10 +811,10 @@ export default function RosterPage() {
                       <button
                         type="button"
                         onClick={() => setEmpCalMode("cards")}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                           empCalMode === "cards"
-                            ? "bg-white text-zinc-900 shadow-xs"
-                            : "text-zinc-500"
+                            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                            : "text-[var(--text-muted)]"
                         }`}
                       >
                         Day Editor
@@ -978,257 +938,369 @@ export default function RosterPage() {
             </div>
           )}
 
-          {/* COMPANY & POD VIEWS: STICKY EMPLOYEE × DATE ROSTER GRID */}
-          {(effectiveViewTab === "company" || effectiveViewTab === "pod") && (
-            <div className="overflow-auto max-h-[70vh] rounded-xl border border-slate-200 bg-white shadow-2xs">
-              <table className="border-collapse text-xs min-w-max w-full">
-                <caption className="visually-hidden">
-                  Monthly employee roster grid for {monthKey}
-                </caption>
-                <thead className="sticky top-0 z-20 bg-slate-50">
-                  <tr>
-                    <th
-                      scope="col"
-                      className="sticky left-0 z-30 min-w-52 border-b border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left font-semibold text-slate-700"
-                    >
-                      Employee (Pod · Limit)
-                    </th>
-                    {visibleDates.map((d) => {
-                      const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                      const hol = holidayMap.get(d);
-                      const isSun = dowIdx === 0;
-                      return (
-                        <th
-                          key={d}
-                          scope="col"
-                          title={hol ? hol.name : d}
-                          className={`min-w-12 border-b border-r border-slate-200 px-1.5 py-2 text-center font-semibold ${
-                            hol
-                              ? "bg-[var(--accent-lavender-soft)] text-[#1C1C21]"
-                              : isSun
-                                ? "bg-slate-100 text-slate-700"
-                                : "text-slate-700"
-                          }`}
-                        >
-                          <div>{d.slice(8)}</div>
-                          <div className="text-[10px] font-normal text-slate-500">
-                            {DAY_NAMES[dowIdx]}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {filteredEmployees.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={visibleDates.length + 1}
-                        className="p-8 text-center text-sm text-slate-500"
-                      >
-                        No team members match these filters.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredEmployees.map((emp) => (
-                      <tr key={emp.id} className="hover:bg-slate-50/70">
-                        <th
-                          scope="row"
-                          className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2 text-left font-medium text-slate-900"
-                        >
-                          <div className="truncate max-w-48 font-semibold">
-                            {emp.name}
-                          </div>
-                          <div className="text-[11px] font-normal text-slate-500">
-                            {emp.pod?.name ?? "No Pod"} · Max {emp.dailyWorkloadLimit}u
-                          </div>
-                        </th>
-                        {visibleDates.map((d) => {
-                          const st = dayStatusMap.get(`${emp.id}::${d}`);
-                          const code = st?.statusCode ?? "W";
-                          const bpIds =
-                            assignmentsByEmpDate.get(`${emp.id}::${d}`) ?? [];
-                          const cellConflicts =
-                            conflictsByEmpDate.get(`${emp.id}::${d}`) ?? [];
-                          const hasGap = cellConflicts.some((c) => c.severity === "GAP");
-                          const bpNames = bpIds
-                            .map((id) => {
-                              const found = allBrandProcesses.find((x) => x.id === id);
-                              return found
-                                ? `${found.processName} at ${found.brandName}`
-                                : "";
-                            })
-                            .filter(Boolean)
-                            .join(", ");
-                          const plainTooltip =
-                            code === "W"
-                              ? `${ROSTER_STATUS_META.W.label}${
-                                  bpNames ? ` — ${bpNames}` : " (standby)"
-                                }`
-                              : `${ROSTER_STATUS_META[code].label} — ${ROSTER_STATUS_META[code].description}`;
-
-                          return (
-                            <td
-                              key={d}
-                              className="border-r border-slate-100 p-1 text-center align-middle"
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingCell({ employee: emp, dateStr: d })
-                                }
-                                title={`${emp.name} on ${d}: ${plainTooltip}`}
-                                className={`inline-flex flex-col items-center justify-center rounded-xl p-1 transition-transform hover:scale-105 ${
-                                  hasGap ? "ring-2 ring-red-500" : ""
+          {/* COMPANY & POD VIEWS + BRAND/PROCESS MATRIX WITH OPTIONAL SIDE PANEL */}
+          {effectiveViewTab !== "employee" && (
+            <div className={showConflictsPanel ? "grid gap-5 lg:grid-cols-12 items-start" : ""}>
+              <div className={showConflictsPanel ? "lg:col-span-8 min-w-0" : ""}>
+                {/* COMPANY & POD VIEWS: STICKY EMPLOYEE × DATE ROSTER GRID */}
+                {(effectiveViewTab === "company" || effectiveViewTab === "pod") && (
+                  <div className="surface-card overflow-auto max-h-[70vh]">
+                    <table className="border-collapse text-xs min-w-max w-full">
+                      <caption className="visually-hidden">
+                        Monthly employee roster grid for {monthKey}
+                      </caption>
+                      <thead className="sticky top-0 z-20 bg-[var(--bg-card-solid)]">
+                        <tr>
+                          <th
+                            scope="col"
+                            className="sticky left-0 z-30 min-w-52 border-b border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2.5 text-left font-semibold text-[var(--text-main)]"
+                          >
+                            Employee (Pod · Limit)
+                          </th>
+                          {visibleDates.map((d) => {
+                            const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
+                            const hol = holidayMap.get(d);
+                            const isWeekend = dowIdx === 0 || dowIdx === 6;
+                            const isToday = d === todayIso;
+                            return (
+                              <th
+                                key={d}
+                                scope="col"
+                                title={hol ? hol.name : isToday ? `Today (${d})` : d}
+                                className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
+                                  isToday
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                    : hol
+                                      ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                                      : isWeekend
+                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        : "text-[var(--text-main)]"
                                 }`}
                               >
-                                <RosterStatusPill
-                                  code={code}
-                                  compact={horizon !== "day"}
-                                  hasManualEdit={Boolean(st?.isManualOverride)}
-                                  tooltip={plainTooltip}
-                                />
-                                {code === "W" && bpIds.length > 0 && (
-                                  <span className="mt-0.5 text-[10px] font-medium text-zinc-500">
-                                    {horizon === "day"
-                                      ? bpNames || `${bpIds.length} brand(s)`
-                                      : `${bpIds.length}p`}
-                                  </span>
-                                )}
-                              </button>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* BRAND & PROCESS VIEWS: COVERAGE MATRIX */}
-          {(effectiveViewTab === "brand" || effectiveViewTab === "process") && (
-            <div className="overflow-auto max-h-[70vh] rounded-xl border border-slate-200 bg-white shadow-2xs">
-              <table className="border-collapse text-xs min-w-max w-full">
-                <caption className="visually-hidden">
-                  Brand-process daily coverage matrix for {monthKey}
-                </caption>
-                <thead className="sticky top-0 z-20 bg-slate-50">
-                  <tr>
-                    <th
-                      scope="col"
-                      className="sticky left-0 z-30 min-w-56 border-b border-r border-slate-200 bg-slate-50 px-3 py-2.5 text-left font-semibold text-slate-700"
-                    >
-                      Brand · Process
-                    </th>
-                    {visibleDates.map((d) => {
-                      const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                      const hol = holidayMap.get(d);
-                      return (
-                        <th
-                          key={d}
-                          scope="col"
-                          className={`min-w-12 border-b border-r border-slate-200 px-1.5 py-2 text-center font-semibold ${
-                            hol ? "bg-[var(--accent-lavender-soft)] text-[#1C1C21]" : "text-slate-700"
-                          }`}
-                        >
-                          <div>{d.slice(8)}</div>
-                          <div className="text-[10px] font-normal text-slate-500">
-                            {DAY_NAMES[dowIdx]}
-                          </div>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {filteredBrandProcesses.map((bp) => {
-                    const hasBackup = bp.assignments.some(
-                      (a) => a.assignmentType === "BACKUP"
-                    );
-                    return (
-                      <tr key={bp.id} className="hover:bg-slate-50/70">
-                        <th
-                          scope="row"
-                          className="sticky left-0 z-10 border-r border-slate-200 bg-white px-3 py-2 text-left font-medium text-slate-900"
-                        >
-                          <div className="font-semibold">{bp.brandName}</div>
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <span className="font-mono font-bold text-[#065F46]">
-                              {bp.processCode}
-                            </span>
-                            <span>· Min {bp.minStaff}</span>
-                            {!hasBackup && (
-                              <span className="text-amber-700 font-medium">
-                                · No backup
-                              </span>
-                            )}
-                          </div>
-                        </th>
-                        {visibleDates.map((d) => {
-                          const req = resolveBrandProcessDayRequirement(
-                            bp,
-                            d,
-                            holidayMap
-                          );
-                          const assigned =
-                            assignmentsByBpDate.get(`${bp.id}::${d}`) ?? [];
-                          const bpConflicts =
-                            conflictsByBpDate.get(`${bp.id}::${d}`) ?? [];
-
-                          if (!req.isOpen) {
-                            return (
-                              <td
-                                key={d}
-                                className="border-r border-slate-100 bg-slate-50 p-1 text-center text-[10px] text-slate-400"
-                                title={req.reason}
-                              >
-                                Off
-                              </td>
+                                <div>{d.slice(8)}</div>
+                                <div className="text-[10px] font-normal opacity-80">
+                                  {isToday ? "Today" : DAY_NAMES[dowIdx]}
+                                </div>
+                              </th>
                             );
-                          }
-
-                          const isGap = assigned.length < req.requiredStaff;
-                          const cellStyle = isGap
-                            ? "bg-red-50 text-red-900 border-red-300"
-                            : !hasBackup
-                              ? "bg-amber-50 text-amber-900 border-amber-200"
-                              : "bg-emerald-50 text-emerald-900 border-emerald-200";
-
-                          return (
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {filteredEmployees.length === 0 ? (
+                          <tr>
                             <td
-                              key={d}
-                              className="border-r border-slate-100 p-1 text-center"
+                              colSpan={visibleDates.length + 1}
+                              className="p-8 text-center text-sm text-[var(--text-muted)]"
                             >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setInspectBpCell({
-                                    brandName: bp.brandName,
-                                    processCode: bp.processCode,
-                                    bpId: bp.id,
-                                    dateStr: d,
-                                    requiredStaff: req.requiredStaff,
-                                    reason: req.reason,
-                                  })
-                                }
-                                title={
-                                  bpConflicts[0]?.explanation ??
-                                  `${assigned.length}/${req.requiredStaff} covered`
-                                }
-                                className={`w-full rounded-md border px-1 py-1 text-[11px] font-semibold ${cellStyle}`}
-                              >
-                                {assigned.length}/{req.requiredStaff}
-                              </button>
+                              No team members match these filters.
                             </td>
+                          </tr>
+                        ) : (
+                          filteredEmployees.map((emp) => (
+                            <tr key={emp.id} className="hover:bg-[var(--accent-soft)]/35">
+                              <th
+                                scope="row"
+                                className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
+                              >
+                                <div className="truncate max-w-48 font-semibold">
+                                  {emp.name}
+                                </div>
+                                <div className="text-[11px] font-normal text-[var(--text-muted)]">
+                                  {emp.pod?.name ?? "No Pod"} · Max {emp.dailyWorkloadLimit}u
+                                </div>
+                              </th>
+                              {visibleDates.map((d) => {
+                                const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
+                                const isWeekend = dowIdx === 0 || dowIdx === 6;
+                                const isToday = d === todayIso;
+                                const st = dayStatusMap.get(`${emp.id}::${d}`);
+                                const code = st?.statusCode ?? "W";
+                                const bpIds =
+                                  assignmentsByEmpDate.get(`${emp.id}::${d}`) ?? [];
+                                const cellConflicts =
+                                  conflictsByEmpDate.get(`${emp.id}::${d}`) ?? [];
+                                const hasGap = cellConflicts.some((c) => c.severity === "GAP");
+                                const bpNames = bpIds
+                                  .map((id) => {
+                                    const found = allBrandProcesses.find((x) => x.id === id);
+                                    return found
+                                      ? `${found.processName} at ${found.brandName}`
+                                      : "";
+                                  })
+                                  .filter(Boolean)
+                                  .join(", ");
+                                const plainTooltip =
+                                  code === "W"
+                                    ? `${ROSTER_STATUS_META.W.label}${
+                                        bpNames ? ` — ${bpNames}` : " (standby)"
+                                      }`
+                                    : `${ROSTER_STATUS_META[code].label} — ${ROSTER_STATUS_META[code].description}`;
+
+                                return (
+                                  <td
+                                    key={d}
+                                    className={`border-r border-[var(--border-subtle)] p-1 text-center align-middle ${
+                                      isToday
+                                        ? "bg-[#f4fcce]"
+                                        : isWeekend
+                                          ? "bg-[var(--accent-soft)]/50"
+                                          : ""
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingCell({ employee: emp, dateStr: d })
+                                      }
+                                      title={`${emp.name} on ${d}: ${plainTooltip}`}
+                                      className={`inline-flex flex-col items-center justify-center rounded-xl p-1 transition-transform hover:scale-105 ${
+                                        hasGap ? "ring-2 ring-[var(--status-gap)]" : ""
+                                      }`}
+                                    >
+                                      <RosterStatusPill
+                                        code={code}
+                                        compact={horizon !== "day"}
+                                        hasManualEdit={Boolean(st?.isManualOverride)}
+                                        tooltip={plainTooltip}
+                                      />
+                                      {code === "W" && bpIds.length > 0 && (
+                                        <span className="mt-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                                          {horizon === "day"
+                                            ? bpNames || `${bpIds.length} brand(s)`
+                                            : `${bpIds.length}p`}
+                                        </span>
+                                      )}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* BRAND & PROCESS VIEWS: COVERAGE MATRIX */}
+                {(effectiveViewTab === "brand" || effectiveViewTab === "process") && (
+                  <div className="surface-card overflow-auto max-h-[70vh]">
+                    <table className="border-collapse text-xs min-w-max w-full">
+                      <caption className="visually-hidden">
+                        Brand-process daily coverage matrix for {monthKey}
+                      </caption>
+                      <thead className="sticky top-0 z-20 bg-[var(--bg-card-solid)]">
+                        <tr>
+                          <th
+                            scope="col"
+                            className="sticky left-0 z-30 min-w-56 border-b border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2.5 text-left font-semibold text-[var(--text-main)]"
+                          >
+                            Brand · Process
+                          </th>
+                          {visibleDates.map((d) => {
+                            const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
+                            const hol = holidayMap.get(d);
+                            const isWeekend = dowIdx === 0 || dowIdx === 6;
+                            const isToday = d === todayIso;
+                            return (
+                              <th
+                                key={d}
+                                scope="col"
+                                title={hol ? hol.name : isToday ? `Today (${d})` : d}
+                                className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
+                                  isToday
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                    : hol
+                                      ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                                      : isWeekend
+                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        : "text-[var(--text-main)]"
+                                }`}
+                              >
+                                <div>{d.slice(8)}</div>
+                                <div className="text-[10px] font-normal opacity-80">
+                                  {isToday ? "Today" : DAY_NAMES[dowIdx]}
+                                </div>
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {filteredBrandProcesses.map((bp) => {
+                          const hasBackup = bp.assignments.some(
+                            (a) => a.assignmentType === "BACKUP"
+                          );
+                          return (
+                            <tr key={bp.id} className="hover:bg-[var(--accent-soft)]/35">
+                              <th
+                                scope="row"
+                                className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
+                              >
+                                <div className="font-semibold">{bp.brandName}</div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                                  <span className="font-mono font-bold text-[var(--status-covered)]">
+                                    {bp.processCode}
+                                  </span>
+                                  <span>· Min {bp.minStaff}</span>
+                                  {!hasBackup && (
+                                    <span className="text-[var(--status-risk-text)] font-medium">
+                                      · No backup
+                                    </span>
+                                  )}
+                                </div>
+                              </th>
+                              {visibleDates.map((d) => {
+                                const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
+                                const isWeekend = dowIdx === 0 || dowIdx === 6;
+                                const isToday = d === todayIso;
+                                const req = resolveBrandProcessDayRequirement(
+                                  bp,
+                                  d,
+                                  holidayMap
+                                );
+                                const assigned =
+                                  assignmentsByBpDate.get(`${bp.id}::${d}`) ?? [];
+                                const bpConflicts =
+                                  conflictsByBpDate.get(`${bp.id}::${d}`) ?? [];
+
+                                if (!req.isOpen) {
+                                  return (
+                                    <td
+                                      key={d}
+                                      className={`border-r border-[var(--border-subtle)] p-1 text-center text-[10px] text-[var(--text-muted)] ${
+                                        isToday ? "bg-[#f4fcce]" : "bg-[var(--accent-soft)]/50"
+                                      }`}
+                                      title={req.reason}
+                                    >
+                                      Off
+                                    </td>
+                                  );
+                                }
+
+                                const isGap = assigned.length < req.requiredStaff;
+                                const cellStyle = isGap
+                                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap)]/40"
+                                  : !hasBackup
+                                    ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk)]/40"
+                                    : "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered)]/40";
+
+                                return (
+                                  <td
+                                    key={d}
+                                    className={`border-r border-[var(--border-subtle)] p-1 text-center ${
+                                      isToday
+                                        ? "bg-[#f4fcce]"
+                                        : isWeekend
+                                          ? "bg-[var(--accent-soft)]/40"
+                                          : ""
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setInspectBpCell({
+                                          brandName: bp.brandName,
+                                          processCode: bp.processCode,
+                                          bpId: bp.id,
+                                          dateStr: d,
+                                          requiredStaff: req.requiredStaff,
+                                          reason: req.reason,
+                                        })
+                                      }
+                                      title={
+                                        bpConflicts[0]?.explanation ??
+                                        `${assigned.length}/${req.requiredStaff} covered`
+                                      }
+                                      className={`w-full rounded-full border px-1.5 py-1 text-[11px] font-semibold ${cellStyle}`}
+                                    >
+                                      {assigned.length}/{req.requiredStaff}
+                                    </button>
+                                  </td>
+                                );
+                              })}
+                            </tr>
                           );
                         })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {showConflictsPanel && (
+                <aside
+                  aria-label="Gap details side panel"
+                  className="lg:col-span-4 panel-dark p-5 space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-medium text-[var(--text-on-dark)]">
+                        Gap details
+                      </h2>
+                      <p className="text-xs text-[var(--text-on-dark-muted)]">
+                        {conflicts.length} item(s) for {monthKey}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowConflictsPanel(false)}
+                      aria-label="Close gap details side panel"
+                      className="rounded-full p-1 text-[var(--text-on-dark-muted)] hover:bg-white/10"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="panel-slate p-3.5 space-y-2 max-h-[58vh] overflow-y-auto">
+                    {conflicts.length === 0 ? (
+                      <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs font-medium text-[var(--status-covered)]">
+                        Everything looks healthy for {monthKey}.
+                      </p>
+                    ) : (
+                      conflicts.slice(0, 25).map((c, idx) => (
+                        <div
+                          key={`${c.date}-${c.conflictType}-${idx}`}
+                          className="rounded-2xl bg-[var(--bg-card-solid)] p-3 space-y-1.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusBadge
+                              status={
+                                c.severity === "GAP"
+                                  ? "gap"
+                                  : c.severity === "AT_RISK"
+                                    ? "at_risk"
+                                    : "info"
+                              }
+                              label={
+                                c.severity === "GAP"
+                                  ? "Nobody covering"
+                                  : c.severity === "AT_RISK"
+                                    ? "At risk"
+                                    : "Note"
+                              }
+                            />
+                            <span className="font-semibold text-[var(--text-muted)]">
+                              {c.date.slice(0, 10)}
+                            </span>
+                          </div>
+                          <p className="text-[var(--text-main)] leading-relaxed">
+                            {c.explanation}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <Link
+                    href="/conflicts"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2.5 text-xs font-semibold text-[var(--accent-primary-text)] hover:opacity-90"
+                  >
+                    Open Needs attention <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </aside>
+              )}
             </div>
           )}
         </>
@@ -1279,16 +1351,16 @@ export default function RosterPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="bp-inspect-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-start justify-between border-b border-slate-200 pb-3">
+          <div className="w-full max-w-md rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
-                <h2 id="bp-inspect-title" className="text-base font-semibold text-slate-900">
+                <h2 id="bp-inspect-title" className="text-base font-medium text-[var(--text-main)]">
                   {inspectBpCell.brandName} ({inspectBpCell.processCode}) —{" "}
                   {inspectBpCell.dateStr}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[var(--text-muted)]">
                   Required: {inspectBpCell.requiredStaff} · {inspectBpCell.reason}
                 </p>
               </div>
@@ -1296,14 +1368,14 @@ export default function RosterPage() {
                 type="button"
                 onClick={() => setInspectBpCell(null)}
                 aria-label="Close modal"
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+                className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-slate-700">Assigned Operators</p>
+              <p className="text-xs font-semibold text-[var(--text-main)]">Assigned Operators</p>
               {(
                 assignmentsByBpDate.get(
                   `${inspectBpCell.bpId}::${inspectBpCell.dateStr}`
@@ -1313,12 +1385,12 @@ export default function RosterPage() {
                 return (
                   <div
                     key={a.employeeId}
-                    className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-xs"
                   >
-                    <span className="font-medium text-slate-900">
+                    <span className="font-medium text-[var(--text-main)]">
                       {emp?.name ?? a.employeeId}{" "}
                       {a.isReplacement && (
-                        <span className="text-[#065F46]">(Cover)</span>
+                        <span className="text-[var(--status-covered)]">(Cover)</span>
                       )}
                     </span>
                     {emp && canEdit && (
@@ -1331,7 +1403,7 @@ export default function RosterPage() {
                             dateStr: inspectBpCell.dateStr,
                           });
                         }}
-                        className="text-xs font-medium text-[#065F46] hover:underline"
+                        className="text-xs font-semibold text-[var(--status-covered)] hover:underline"
                       >
                         Edit Employee Cell
                       </button>

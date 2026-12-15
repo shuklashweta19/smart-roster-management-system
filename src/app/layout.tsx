@@ -23,7 +23,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[var(--bg-page)] text-[var(--text-primary)]">
+      <body className="min-h-full text-[var(--text-primary)]">
         <ViewModeProvider>
           <PageHeaderProvider>
             <AppShell>{children}</AppShell>

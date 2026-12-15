@@ -99,18 +99,22 @@ interface BrandItem {
 }
 
 const PRIORITY_STYLE: Record<TaskPriority, string> = {
-  URGENT: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-red-200",
-  HIGH: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-amber-200",
-  MEDIUM: "bg-[var(--accent-lavender-soft)] text-[#1C1C21] border-[var(--accent-lavender)]/40",
-  LOW: "bg-zinc-100 text-zinc-700 border-zinc-200",
+  URGENT:
+    "bg-[var(--priority-urgent-bg)] text-[var(--priority-urgent-text)] border-[var(--priority-urgent-border)]",
+  HIGH:
+    "bg-[var(--priority-high-bg)] text-[var(--priority-high-text)] border-[var(--priority-high-border)]",
+  MEDIUM:
+    "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)] border-[var(--priority-normal-border)]",
+  LOW:
+    "bg-[var(--priority-low-bg)] text-[var(--priority-low-text)] border-[var(--priority-low-border)]",
 };
 
 const WORK_STATUS_STYLE: Record<BrandWorkStatus, string> = {
-  ONGOING: "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-emerald-200",
-  NOT_STARTED: "bg-zinc-100 text-zinc-700 border-zinc-200",
-  ON_HOLD: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-amber-200",
-  COMPLETED: "bg-[var(--accent-lavender-soft)] text-[#1C1C21] border-[var(--accent-lavender)]/40",
-  INACTIVE: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-red-200",
+  ONGOING: "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered)]/30",
+  NOT_STARTED: "bg-[var(--priority-low-bg)] text-[var(--priority-low-text)] border-[var(--priority-low-border)]",
+  ON_HOLD: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk)]/30",
+  COMPLETED: "bg-[var(--accent-soft)] text-[var(--text-main)] border-[var(--border-subtle)]",
+  INACTIVE: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap)]/30",
 };
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
@@ -354,7 +358,7 @@ export default function BrandsPage() {
             <button
               type="button"
               onClick={() => setWizardOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
             >
               <Plus className="h-4 w-4" />
               Add brand
@@ -376,24 +380,24 @@ export default function BrandsPage() {
       )}
 
       {/* Search, Priority & Status Filter Bar */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 space-y-3">
+      <section className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search brand name, website or pod..."
               aria-label="Search brands"
-              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2 pl-10 pr-9 text-sm text-zinc-900 focus:border-[var(--accent-lavender)] focus:bg-white focus:outline-none"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
                 aria-label="Clear brand search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-500 hover:bg-zinc-200"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -404,7 +408,7 @@ export default function BrandsPage() {
             aria-label="Filter by priority"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
           >
             <option value="ALL">All priorities</option>
             <option value="URGENT">Urgent</option>
@@ -417,7 +421,7 @@ export default function BrandsPage() {
             aria-label="Sort brands"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as "name" | "priority")}
-            className="rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
           >
             <option value="priority">Sort: Priority first</option>
             <option value="name">Sort: A to Z</option>
@@ -427,7 +431,7 @@ export default function BrandsPage() {
             aria-label="Filter by pod"
             value={podFilter}
             onChange={(e) => setPodFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700"
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
           >
             <option value="ALL">All pods</option>
             {pods.map((p) => (
@@ -453,8 +457,8 @@ export default function BrandsPage() {
               onClick={() => setStatusFilter(st.id)}
               className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
                 statusFilter === st.id
-                  ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                  : "bg-[var(--bg-page)] text-zinc-600 hover:text-zinc-900"
+                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                  : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
               {st.label}
@@ -466,12 +470,12 @@ export default function BrandsPage() {
             onClick={() => setRiskOnly((r) => !r)}
             className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${
               riskOnly
-                ? "border-amber-300 bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
-                : "border-[var(--border-subtle)] bg-white text-zinc-600 hover:bg-[var(--bg-page)]"
+                ? "border-[var(--status-risk)]/40 bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
             }`}
           >
             <AlertTriangle className="h-3.5 w-3.5" />
-            Relies on one person
+            Single person, no backup
           </button>
         </div>
       </section>
@@ -482,30 +486,50 @@ export default function BrandsPage() {
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white"
+              className="surface-card h-52 animate-pulse"
             />
           ))}
         </div>
       ) : filteredBrands.length === 0 ? (
-        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-12 text-center space-y-2">
-          <Store className="mx-auto h-8 w-8 text-zinc-400" />
-          <p className="text-sm font-bold text-zinc-900">No brands match these filters</p>
-          <p className="text-xs text-zinc-500">
+        <div className="surface-card p-12 text-center space-y-2">
+          <Store className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
+          <p className="text-sm font-medium text-[var(--text-main)]">No brands match these filters</p>
+          <p className="text-xs text-[var(--text-muted)]">
             Clear your search or add a new brand using the button above.
           </p>
         </div>
       ) : (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredBrands.map((brand) => {
-            const uniqueStaff = new Set(
-              brand.brandProcesses.flatMap((bp) =>
-                bp.assignments.map((a) => a.employeeId)
-              )
-            ).size;
-            const missingBackup = brand.brandProcesses.some(
-              (bp) =>
-                bp.isActive && !bp.assignments.some((a) => a.assignmentType === "BACKUP")
+            const staffMap = new Map<string, string>();
+            for (const bp of brand.brandProcesses) {
+              for (const a of bp.assignments) {
+                staffMap.set(a.employeeId, a.employee.name);
+              }
+            }
+            const assignedPeople = Array.from(staffMap.values());
+            const activeBps = brand.brandProcesses.filter((bp) => bp.isActive);
+            const coveredBps = activeBps.filter((bp) =>
+              bp.assignments.some((a) => a.assignmentType === "PRIMARY")
+            ).length;
+            const backedUpBps = activeBps.filter((bp) =>
+              bp.assignments.some((a) => a.assignmentType === "BACKUP")
+            ).length;
+            const coveragePct =
+              activeBps.length > 0
+                ? Math.round((coveredBps / activeBps.length) * 100)
+                : 100;
+            const missingBackup = activeBps.some(
+              (bp) => !bp.assignments.some((a) => a.assignmentType === "BACKUP")
             );
+            const singlePersonRisk = assignedPeople.length <= 1 && missingBackup;
+            const stripColor =
+              assignedPeople.length === 0 || coveredBps < activeBps.length
+                ? "bg-[var(--status-gap)]"
+                : missingBackup
+                  ? "bg-[var(--status-risk)]"
+                  : "bg-[var(--status-covered)]";
+
             const initials = brand.name
               .split(" ")
               .map((w) => w[0])
@@ -518,52 +542,107 @@ export default function BrandsPage() {
                 key={brand.id}
                 type="button"
                 onClick={() => setSelectedBrand(brand)}
-                className="text-left rounded-2xl border border-[var(--border-subtle)] bg-white p-5 hover:border-zinc-400 transition-all space-y-3.5"
+                className="surface-card overflow-hidden text-left hover:shadow-md transition-all flex flex-col"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-page)] border border-[var(--border-subtle)] text-xs font-bold text-zinc-900">
-                      {initials}
+                {/* Coloured Top Strip */}
+                <div className={`h-1.5 w-full ${stripColor}`} />
+
+                <div className="p-5 space-y-4 flex-1 flex flex-col justify-between w-full">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
+                          {initials}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-[var(--text-main)]">
+                            {brand.name}
+                          </p>
+                          <p className="truncate text-xs text-[var(--text-muted)]">
+                            {brand.pod?.name ?? "No pod"} · {activeBps.length} active process(es)
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          PRIORITY_STYLE[brand.priority]
+                        }`}
+                      >
+                        {PRIORITY_HUMAN_LABELS[brand.priority]}
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-zinc-900">
-                        {brand.name}
-                      </p>
-                      <p className="truncate text-xs text-[var(--text-muted)]">
-                        {brand.pod?.name ?? "No pod"}
-                      </p>
+
+                    {/* Work Status & 1-Line Task Summary */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                          WORK_STATUS_STYLE[brand.computedStatus]
+                        }`}
+                      >
+                        {BRAND_STATUS_HUMAN_LABELS[brand.computedStatus]}
+                      </span>
+                      <span className="text-xs text-[var(--text-muted)]">
+                        {buildBrandSummaryLine(brand)}
+                      </span>
+                    </div>
+
+                    {/* Coverage Bar */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--text-muted)]">Coverage &amp; backup</span>
+                        <span className="font-semibold text-[var(--text-main)]">
+                          {coveragePct}% covered ({backedUpBps}/{activeBps.length} backed up)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
+                        <div
+                          className={`h-full rounded-full ${stripColor}`}
+                          style={{ width: `${coveragePct}%` }}
+                        />
+                      </div>
                     </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      PRIORITY_STYLE[brand.priority]
-                    }`}
-                  >
-                    {PRIORITY_HUMAN_LABELS[brand.priority]}
-                  </span>
-                </div>
 
-                {/* Human Status & 1-Line Task Summary */}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      WORK_STATUS_STYLE[brand.computedStatus]
-                    }`}
-                  >
-                    {BRAND_STATUS_HUMAN_LABELS[brand.computedStatus]}
-                  </span>
-                  <span className="text-xs text-zinc-600">
-                    {buildBrandSummaryLine(brand)}
-                  </span>
-                </div>
+                  {/* People Avatars + Single-Person Risk Warning */}
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--border-subtle)] text-xs">
+                    <div className="flex items-center -space-x-2">
+                      {assignedPeople.slice(0, 4).map((personName) => {
+                        const pInit = personName
+                          .split(" ")
+                          .map((x) => x[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase();
+                        return (
+                          <span
+                            key={personName}
+                            title={personName}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--accent-soft)] text-[10px] font-bold text-[var(--text-main)]"
+                          >
+                            {pInit}
+                          </span>
+                        );
+                      })}
+                      {assignedPeople.length > 4 && (
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--bg-dark)] text-[10px] font-bold text-[var(--accent-primary)]">
+                          +{assignedPeople.length - 4}
+                        </span>
+                      )}
+                      {assignedPeople.length === 0 && (
+                        <span className="text-[11px] font-medium text-[var(--status-gap)]">
+                          Nobody assigned
+                        </span>
+                      )}
+                    </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-xs text-zinc-600">
-                  <span>{uniqueStaff} people assigned</span>
-                  {missingBackup ? (
-                    <StatusBadge status="at_risk" label="Needs backup" />
-                  ) : (
-                    <StatusBadge status="covered" label="Backed up" />
-                  )}
+                    {singlePersonRisk ? (
+                      <StatusBadge status="at_risk" label="Single person, no backup" />
+                    ) : missingBackup ? (
+                      <StatusBadge status="at_risk" label="Needs backup" />
+                    ) : (
+                      <StatusBadge status="covered" label="Backed up" />
+                    )}
+                  </div>
                 </div>
               </button>
             );
@@ -764,8 +843,8 @@ export default function BrandsPage() {
                             key={a.id}
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-semibold border ${
                               a.assignmentType === "PRIMARY"
-                                ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-emerald-200"
-                                : "bg-[var(--accent-lavender-soft)] text-[#1C1C21] border-[var(--accent-lavender)]/40"
+                                ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered)]/30"
+                                : "bg-[var(--accent-soft)] text-[var(--text-main)] border-[var(--border-subtle)]"
                             }`}
                           >
                             {a.assignmentType === "PRIMARY" ? "Primary" : "Backup"}:{" "}
@@ -802,8 +881,8 @@ export default function BrandsPage() {
                                 }
                                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                                   targetType === t
-                                    ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
-                                    : "text-zinc-600"
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                    : "text-[var(--text-muted)]"
                                 }`}
                               >
                                 {t === "PRIMARY" ? "Primary" : "Backup"}
@@ -901,7 +980,7 @@ export default function BrandsPage() {
                           <button
                             type="button"
                             onClick={() => void handleAddOverride(bp.id)}
-                            className="rounded-full bg-[var(--accent-lavender)] px-3 py-1 font-bold text-[#1C1C21]"
+                            className="rounded-full bg-[var(--accent-primary)] px-3.5 py-1 font-bold text-[var(--accent-primary-text)]"
                           >
                             Save
                           </button>

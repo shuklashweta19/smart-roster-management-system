@@ -25,10 +25,10 @@ export interface EmployeeCalendarDayInfo {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 const ATT_DOT: Record<string, { dot: string; label: string }> = {
-  PRESENT: { dot: "bg-emerald-500", label: "Present" },
-  LATE: { dot: "bg-amber-500", label: "Late" },
-  HALF_DAY: { dot: "bg-[var(--accent-lavender)]", label: "Half day" },
-  ABSENT: { dot: "bg-red-500", label: "Absent" },
+  PRESENT: { dot: "bg-[var(--status-covered)]", label: "Present" },
+  LATE: { dot: "bg-[var(--status-risk)]", label: "Late" },
+  HALF_DAY: { dot: "bg-[var(--bg-slate-panel)]", label: "Half day" },
+  ABSENT: { dot: "bg-[var(--status-gap)]", label: "Absent" },
 };
 
 export function EmployeeCalendar({
@@ -79,13 +79,12 @@ export function EmployeeCalendar({
 
   return (
     <div
-      className={`rounded-2xl border border-[var(--border-subtle)] bg-white ${compact ? "p-4 space-y-3" : "p-5 space-y-4"
-        }`}
+      className={`surface-card ${compact ? "p-4 space-y-3" : "p-5 space-y-4"}`}
     >
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-zinc-900">{title}</h2>
+          <h2 className="text-sm font-semibold text-[var(--text-main)]">{title}</h2>
           {!compact && (
             <p className="text-xs text-[var(--text-muted)]">
               Tap any date to see shift, brands, tasks, and attendance details.
@@ -98,18 +97,18 @@ export function EmployeeCalendar({
             type="button"
             onClick={() => shiftMonth(-1)}
             aria-label="Previous month"
-            className="rounded-full border border-[var(--border-subtle)] p-1.5 text-zinc-600 hover:bg-[var(--bg-page)]"
+            className="rounded-full border border-[var(--border-subtle)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="min-w-[118px] text-center text-xs font-semibold text-zinc-900">
+          <span className="min-w-[118px] text-center text-xs font-semibold text-[var(--text-main)]">
             {monthLabel}
           </span>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
             aria-label="Next month"
-            className="rounded-full border border-[var(--border-subtle)] p-1.5 text-zinc-600 hover:bg-[var(--bg-page)]"
+            className="rounded-full border border-[var(--border-subtle)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -181,15 +180,16 @@ export function EmployeeCalendar({
               aria-label={ariaDesc}
               className={`${compact ? "h-9 rounded-xl p-1" : "h-14 sm:h-16 rounded-2xl p-2"
                 } border flex flex-col items-center justify-between transition-all ${isSelected
-                  ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)] ring-1 ring-[#1C1C21]"
+                  ? "border-[var(--bg-dark)] bg-[var(--accent-soft)] ring-1 ring-[var(--bg-dark)]"
                   : isToday
-                    ? "border-[var(--accent-lavender)] bg-[var(--accent-lavender-soft)]/50 ring-2 ring-[var(--accent-lavender)]/60"
-                    : "border-[var(--border-subtle)] bg-white hover:bg-[var(--bg-page)]"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] hover:bg-[var(--accent-soft)]/50"
                 }`}
             >
               <span
-                className={`text-xs font-semibold ${isToday ? "text-[#1C1C21] font-bold" : "text-zinc-800"
-                  }`}
+                className={`text-xs font-semibold ${
+                  isToday ? "text-[var(--accent-primary-text)] font-bold" : "text-[var(--text-main)]"
+                }`}
               >
                 {dayNum}
               </span>
@@ -297,7 +297,7 @@ export function EmployeeCalendar({
                 {selectedDay.brands.map((b, i) => (
                   <span
                     key={i}
-                    className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[#1C1C21]"
+                    className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-main)]"
                   >
                     {b.brandName} · {b.processCode}
                   </span>

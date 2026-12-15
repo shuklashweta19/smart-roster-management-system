@@ -191,7 +191,7 @@ export function AddBrandWizard({
             <div
               key={s}
               className={`h-1.5 rounded-full ${
-                s <= step ? "bg-[var(--accent-lavender)]" : "bg-zinc-200"
+                s <= step ? "bg-[var(--accent-primary)]" : "bg-[var(--accent-soft)]"
               }`}
             />
           ))}
@@ -535,7 +535,7 @@ export function AddBrandWizard({
                 }
                 setStep((s) => (s + 1) as typeof step);
               }}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-5 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-5 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
             >
               Next
               <ArrowRight className="h-3.5 w-3.5" />
@@ -545,7 +545,7 @@ export function AddBrandWizard({
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmit()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-5 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-5 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
               {submitting ? "Adding..." : "Save brand"}

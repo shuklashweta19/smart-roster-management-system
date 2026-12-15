@@ -117,13 +117,13 @@ export function SickDayModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="sickday-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-4">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
           <div className="flex items-center gap-2">
-            <Thermometer className="h-5 w-5 text-red-600" aria-hidden="true" />
-            <h2 id="sickday-title" className="text-lg font-semibold text-slate-900">
+            <Thermometer className="h-5 w-5 text-[var(--status-gap)]" aria-hidden="true" />
+            <h2 id="sickday-title" className="text-lg font-medium text-[var(--text-main)]">
               One-Tap Sick Day &amp; Instant Cover
             </h2>
           </div>
@@ -131,7 +131,7 @@ export function SickDayModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+            className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -139,14 +139,14 @@ export function SickDayModal({
 
         <form onSubmit={handlePreview} className="grid gap-3 sm:grid-cols-3 items-end">
           <div>
-            <label htmlFor="sd-emp" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="sd-emp" className="block text-xs font-medium text-[var(--text-muted)]">
               Employee
             </label>
             <select
               id="sd-emp"
               value={employeeId}
               onChange={(e) => setEmployeeId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-sm"
             >
               {employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
@@ -156,7 +156,7 @@ export function SickDayModal({
             </select>
           </div>
           <div>
-            <label htmlFor="sd-date" className="block text-xs font-medium text-slate-700">
+            <label htmlFor="sd-date" className="block text-xs font-medium text-[var(--text-muted)]">
               Sick Date
             </label>
             <input
@@ -165,13 +165,13 @@ export function SickDayModal({
               required
               value={dateStr}
               onChange={(e) => setDateStr(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-[#111111] px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+            className="rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
           >
             {loading ? "Checking..." : "Check Affected Brands"}
           </button>
@@ -219,9 +219,9 @@ export function SickDayModal({
                     className="rounded-xl border border-slate-200 p-3.5 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-sm font-semibold text-slate-900">
+                      <span className="text-sm font-semibold text-[var(--text-main)]">
                         {item.brandName} ·{" "}
-                        <span className="font-mono text-[#065F46]">
+                        <span className="font-mono text-[var(--status-covered)]">
                           {item.processCode}
                         </span>
                       </span>

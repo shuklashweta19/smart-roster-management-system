@@ -181,6 +181,19 @@ export async function GET(req: Request) {
       ? rosterSummary.conflicts.filter((c) => formatDateISO(c.date) === todayIso).length
       : 0;
     const monthGapsCount = rosterSummary ? rosterSummary.conflicts.length : 0;
+    const totalActiveProcesses = Math.max(1, brandProcesses.length);
+    const assignedProcessesCount = brandProcesses.filter((bp) =>
+      bp.assignments.some((a) => a.assignmentType === "PRIMARY")
+    ).length;
+    const coveragePercent = rosterSummary
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(((totalActiveProcesses - todayGapsCount) / totalActiveProcesses) * 100)
+          )
+        )
+      : Math.round((assignedProcessesCount / totalActiveProcesses) * 100);
 
     // Bandwidth & Availability analytics across real DB rows
     const onLeaveTodaySet = new Set(approvedLeavesToday.map((l) => l.employeeId));
@@ -298,9 +311,67 @@ export async function GET(req: Request) {
       employeesOnLeaveToday: onLeaveTodaySet.size,
       availableBandwidthCount,
       freeToAssignCount,
+      coveragePercent,
+      totalActiveProcesses,
       activeBrands: brandCount,
       brandStatusBreakdown,
       taskCounts,
+      statusColumns: {
+        needsAttention: [
+          ...tasksFull
+            .filter((t) => (t.priority === "URGENT" || t.status === "BLOCKED") && t.status !== "COMPLETED")
+            .slice(0, 3)
+            .map((t) => ({
+              id: t.id,
+              kind: "task" as const,
+              title: t.title,
+              subtitle: `${t.brand?.name ?? "Operations"} · ${t.assignments.map((a) => a.employee.name).join(", ") || "Unassigned"}`,
+              href: `/tasks?taskId=${t.id}`,
+              tag: t.status === "BLOCKED" ? "Blocked" : "Urgent",
+            })),
+          ...(rosterSummary?.conflicts ?? []).slice(0, 3).map((c, idx) => ({
+            id: `gap-${idx}`,
+            kind: "gap" as const,
+            title: c.title,
+            subtitle: `${formatDateISO(c.date)} · ${c.explanation}`,
+            href: "/conflicts",
+            tag: "Schedule gap",
+          })),
+        ].slice(0, 4),
+        inProgress: tasksFull
+          .filter((t) => t.status === "IN_PROGRESS" || t.status === "UNDER_REVIEW")
+          .slice(0, 4)
+          .map((t) => ({
+            id: t.id,
+            kind: "task" as const,
+            title: t.title,
+            subtitle: `${t.brand?.name ?? "Operations"} · ${t.assignments.map((a) => a.employee.name).join(", ") || "Unassigned"}`,
+            href: `/tasks?taskId=${t.id}`,
+            tag: t.status === "UNDER_REVIEW" ? "Reviewing" : "Working",
+          })),
+        waiting: tasksFull
+          .filter((t) => t.status === "NOT_STARTED")
+          .slice(0, 4)
+          .map((t) => ({
+            id: t.id,
+            kind: "task" as const,
+            title: t.title,
+            subtitle: `${t.brand?.name ?? "Operations"} · ${t.deadline ? `Due ${formatDateISO(t.deadline)}` : "Pending start"}`,
+            href: `/tasks?taskId=${t.id}`,
+            tag: "To do",
+          })),
+        resolved: tasksFull
+          .filter((t) => t.status === "COMPLETED")
+          .slice(0, 4)
+          .map((t) => ({
+            id: t.id,
+            kind: "task" as const,
+            title: t.title,
+            subtitle: `${t.brand?.name ?? "Operations"} · Finished`,
+            href: `/tasks?taskId=${t.id}`,
+            tag: "Done",
+          })),
+      },
       podBreakdown,
       attendanceSummary,
       priorityAttention: {

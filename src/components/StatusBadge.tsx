@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertTriangle, XCircle, Info } from "lucide-react";
+import { CheckCircle2, AlertTriangle, AlertCircle, Info } from "lucide-react";
 
 export type StatusKind = "covered" | "at_risk" | "gap" | "info";
 
@@ -8,25 +8,25 @@ const STYLES: Record<
 > = {
   covered: {
     wrapper:
-      "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-emerald-200",
+      "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered-border)]",
     Icon: CheckCircle2,
     defaultLabel: "Covered",
   },
   at_risk: {
     wrapper:
-      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-amber-200",
+      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]",
     Icon: AlertTriangle,
     defaultLabel: "At risk",
   },
   gap: {
     wrapper:
-      "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-red-200",
-    Icon: XCircle,
+      "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap-border)]",
+    Icon: AlertCircle,
     defaultLabel: "Gap",
   },
   info: {
     wrapper:
-      "bg-[var(--accent-lavender-soft)] text-[var(--accent-lavender-text)] border-[var(--accent-lavender)]/40",
+      "bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border-[var(--border-subtle)]",
     Icon: Info,
     defaultLabel: "Note",
   },

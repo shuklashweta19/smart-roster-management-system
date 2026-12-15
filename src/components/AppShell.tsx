@@ -329,7 +329,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return (
         <div key={group.heading} className="space-y-1">
           {!isCompact && (
-            <p className="px-3 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <p className="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-on-dark-muted)]">
               {group.heading}
             </p>
           )}
@@ -344,17 +344,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileOpen(false)}
                 aria-current={isActive ? "page" : undefined}
                 title={isCompact ? item.label : undefined}
-                className={`group flex items-center gap-3 rounded-full px-3.5 py-2 text-sm font-medium transition-all ${
+                className={`group flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-all ${
                   isActive
-                    ? "bg-[var(--accent-lavender)] text-[var(--accent-lavender-text)] font-semibold shadow-xs"
-                    : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-semibold shadow-xs"
+                    : "text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
                 } ${isCompact ? "justify-center px-2" : ""}`}
               >
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
                     isActive
-                      ? "text-[var(--accent-lavender-text)]"
-                      : "text-zinc-400 group-hover:text-white"
+                      ? "text-[var(--accent-primary-text)]"
+                      : "text-[var(--text-on-dark-muted)] group-hover:text-[var(--text-on-dark)]"
                   }`}
                   aria-hidden="true"
                 />
@@ -377,31 +377,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] flex">
+    <div className="min-h-screen text-[var(--text-primary)] flex">
       <a
         href="#main-content"
-        className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-sm font-semibold text-[var(--accent-lavender-text)] shadow-lg"
+        className="visually-hidden fixed left-4 top-4 z-50 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] shadow-lg"
       >
         Skip to main content
       </a>
 
-      {/* Desktop Left Sidebar (#1C1C21) */}
+      {/* Desktop Left Sidebar (#26282C) */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 bg-[var(--bg-sidebar)] text-white border-r border-white/10 transition-all duration-200 ${
-          collapsed ? "lg:w-[76px]" : "lg:w-64"
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 bg-[var(--bg-dark)] text-[var(--text-on-dark)] border-r border-[var(--border-dark)] transition-all duration-200 ${
+          collapsed ? "lg:w-20" : "lg:w-64"
         }`}
       >
-        <div className="flex h-16 items-center justify-between px-4 border-b border-white/10">
+        <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--border-dark)]">
           <Link href="/" className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent-lavender)] text-[var(--accent-lavender-text)] font-bold text-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-bold text-sm">
               RO
             </div>
             {!collapsed && (
               <div className="truncate">
-                <p className="text-sm font-bold text-white leading-tight">
+                <p className="text-sm font-semibold text-[var(--text-on-dark)] leading-tight">
                   RosterOps
                 </p>
-                <p className="text-[11px] text-zinc-400 leading-tight">
+                <p className="text-[11px] text-[var(--text-on-dark-muted)] leading-tight">
                   Team &amp; Schedule
                 </p>
               </div>
@@ -412,7 +412,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="hidden lg:inline-flex items-center justify-center rounded-full border border-white/15 p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+            className="hidden lg:inline-flex items-center justify-center rounded-full border border-[var(--border-dark)] p-1.5 text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
           >
             {collapsed ? (
               <ChevronRight className="h-4 w-4" />
@@ -424,50 +424,65 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <nav
           aria-label="Primary"
-          className="flex-1 space-y-3 px-3 py-4 overflow-y-auto"
+          className="flex-1 space-y-2 px-3 py-4 overflow-y-auto"
         >
           {renderSidebarGroups(collapsed)}
         </nav>
 
-        {!collapsed && (
-          <div className="mx-3 mb-4 rounded-2xl border border-white/10 bg-white/5 p-3 text-xs">
-            <p className="font-semibold text-white">
-              {viewMode === "MANAGER"
-                ? "Manager view"
-                : selectedEmployee?.name ?? "Employee view"}
-            </p>
-            <p className="mt-0.5 text-zinc-400">
-              {viewMode === "MANAGER"
-                ? "Full planning controls"
-                : selectedEmployee?.podName ?? "Personal workspace"}
-            </p>
-          </div>
-        )}
+        {/* Bottom User Card */}
+        <div className="p-3 border-t border-[var(--border-dark)]">
+          <Link
+            href="/settings"
+            className={`flex items-center gap-3 rounded-2xl border border-[var(--border-dark)] bg-white/5 p-3 hover:bg-white/10 transition-colors ${
+              collapsed ? "justify-center p-2" : ""
+            }`}
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-xs font-bold text-[var(--accent-primary-text)]">
+              {activeInitials}
+            </span>
+            {!collapsed && (
+              <div className="min-w-0 text-xs">
+                <p className="truncate font-semibold text-[var(--text-on-dark)]">
+                  {viewMode === "MANAGER"
+                    ? "Operations Manager"
+                    : selectedEmployee?.name ?? "Employee"}
+                </p>
+                <p className="truncate text-[var(--text-on-dark-muted)]">
+                  {viewMode === "MANAGER"
+                    ? "Manager view"
+                    : selectedEmployee?.podName ?? "Employee view"}
+                </p>
+              </div>
+            )}
+          </Link>
+        </div>
       </aside>
 
-      {/* Mobile Drawer (#1C1C21) */}
+      {/* Mobile Drawer (#26282C) */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/60"
+            className="fixed inset-0 bg-black/50"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative z-50 flex w-64 flex-col bg-[var(--bg-sidebar)] text-white border-r border-white/10">
-            <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-              <span className="text-sm font-bold text-white">RosterOps</span>
+          <aside className="relative z-50 flex w-64 flex-col bg-[var(--bg-dark)] text-[var(--text-on-dark)] border-r border-[var(--border-dark)]">
+            <div className="flex h-16 items-center justify-between border-b border-[var(--border-dark)] px-5">
+              <span className="text-sm font-semibold text-[var(--text-on-dark)]">
+                RosterOps
+              </span>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation menu"
-                className="rounded-full p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                className="rounded-full p-1.5 text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <nav
               aria-label="Mobile Primary"
-              className="flex-1 space-y-3 px-3 py-4 overflow-y-auto"
+              className="flex-1 space-y-2 px-3 py-4 overflow-y-auto"
             >
               {renderSidebarGroups(false)}
             </nav>
@@ -475,346 +490,333 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Right Column: Top Bar + Charcoal Header Band + Overlapping Content */}
+      {/* Main Column: Charcoal Header Band (#26282C) holding Top Bar, Title & Filters */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Top Utility Bar (#1C1C21) */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 bg-[var(--bg-header)] px-4 sm:px-8 border-b border-white/10">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation menu"
-              className="rounded-full border border-white/15 p-2 text-zinc-300 hover:bg-white/10 lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-
-            {/* Global Search */}
-            <div className="relative flex-1 max-w-md">
-              <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
-                aria-hidden="true"
-              />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onFocus={() => searchResults && setSearchOpen(true)}
-                placeholder="Search team, brands or tasks..."
-                aria-label="Global search"
-                className="w-full rounded-full border border-white/15 bg-white/10 py-2 pl-10 pr-14 text-sm text-white placeholder-zinc-400 focus:border-[var(--accent-lavender)] focus:bg-white/15 focus:outline-none"
-              />
-              {searchQuery ? (
+        <div className="bg-[var(--bg-dark)] text-[var(--text-on-dark)] px-4 pt-4 pb-14 sm:px-8 border-b border-[var(--border-dark)]">
+          <div className="mx-auto w-full max-w-[1440px] space-y-4">
+            {/* Top Utility Row: Mobile menu + Title + Pill Search + ? Help + Notifications + Switcher */}
+            <header className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSearchResults(null);
-                    setSearchOpen(false);
-                  }}
-                  aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-300 hover:bg-white/15 hover:text-white"
+                  onClick={() => setMobileOpen(true)}
+                  aria-label="Open navigation menu"
+                  className="rounded-full border border-[var(--border-dark)] p-2 text-[var(--text-on-dark)] hover:bg-white/10 lg:hidden"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <Menu className="h-5 w-5" />
                 </button>
-              ) : (
-                <span className="pointer-events-none hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
-                  ⌘K
-                </span>
-              )}
 
-              {searchOpen && searchResults && searchQuery.trim() && (
-                <div className="absolute left-0 right-0 mt-2 rounded-2xl border border-[var(--border-subtle)] bg-white p-3 shadow-xl text-[var(--text-primary)] z-50 max-h-96 overflow-y-auto">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]">
-                    <span className="text-xs font-medium text-zinc-500">
-                      Matches for &ldquo;{searchQuery}&rdquo;
-                    </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5">
+                    <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-[var(--text-on-dark)]">
+                      {activeTitle}
+                    </h1>
+                    <Link
+                      href={helpHref}
+                      title={`Help guide for ${activeTitle}`}
+                      aria-label={`Open help guide for ${activeTitle}`}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-text)] hover:border-transparent transition-colors"
+                    >
+                      ?
+                    </Link>
+                  </div>
+                  <p className="mt-1 text-sm text-[var(--text-on-dark-muted)]">
+                    {activeSubtitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                {/* Pill Search */}
+                <div className="relative w-full sm:w-64 md:w-72">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-on-dark-muted)]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onFocus={() => searchResults && setSearchOpen(true)}
+                    placeholder="Search team, brands or tasks..."
+                    aria-label="Global search"
+                    className="w-full rounded-full border border-[var(--border-dark)] bg-white/10 py-2 pl-10 pr-12 text-xs sm:text-sm text-[var(--text-on-dark)] placeholder-[var(--text-on-dark-muted)] focus:border-[var(--accent-primary)] focus:bg-white/15 focus:outline-none"
+                  />
+                  {searchQuery ? (
                     <button
                       type="button"
-                      onClick={() => setSearchOpen(false)}
-                      className="text-xs font-medium text-zinc-500 hover:text-zinc-900"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setSearchResults(null);
+                        setSearchOpen(false);
+                      }}
+                      aria-label="Clear search"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--text-on-dark-muted)] hover:bg-white/15 hover:text-[var(--text-on-dark)]"
                     >
-                      Close
+                      <X className="h-3.5 w-3.5" />
                     </button>
-                  </div>
-                  {searchResults.employees.length === 0 &&
-                  searchResults.brands.length === 0 &&
-                  searchResults.tasks.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-zinc-500">
-                      Nothing matched. Try a person&apos;s name, brand or task title.
-                    </p>
                   ) : (
-                    <div className="space-y-3 text-sm">
-                      {searchResults.employees.length > 0 && (
-                        <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
-                            Team
-                          </p>
-                          {searchResults.employees.map((emp) => (
-                            <Link
-                              key={emp.id}
-                              href={`/team?employeeId=${emp.id}`}
-                              onClick={() => {
-                                setSearchOpen(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-lavender-soft)]"
-                            >
-                              <span className="font-medium text-zinc-900">
-                                {emp.name}{" "}
-                                {emp.employeeCode && (
-                                  <span className="text-xs text-zinc-500">
-                                    ({emp.employeeCode})
+                    <span className="pointer-events-none hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[var(--border-dark)] bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[var(--text-on-dark-muted)]">
+                      ⌘K
+                    </span>
+                  )}
+
+                  {searchOpen && searchResults && searchQuery.trim() && (
+                    <div className="absolute left-0 right-0 mt-2 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-4 shadow-xl text-[var(--text-primary)] z-50 max-h-96 overflow-y-auto">
+                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]">
+                        <span className="text-xs font-medium text-[var(--text-muted)]">
+                          Matches for &ldquo;{searchQuery}&rdquo;
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSearchOpen(false)}
+                          className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      {searchResults.employees.length === 0 &&
+                      searchResults.brands.length === 0 &&
+                      searchResults.tasks.length === 0 ? (
+                        <p className="py-4 text-center text-sm text-[var(--text-muted)]">
+                          Nothing matched. Try a person&apos;s name, brand or task title.
+                        </p>
+                      ) : (
+                        <div className="space-y-3 text-sm">
+                          {searchResults.employees.length > 0 && (
+                            <div>
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Team
+                              </p>
+                              {searchResults.employees.map((emp) => (
+                                <Link
+                                  key={emp.id}
+                                  href={`/team?employeeId=${emp.id}`}
+                                  onClick={() => {
+                                    setSearchOpen(false);
+                                    setSearchQuery("");
+                                  }}
+                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
+                                >
+                                  <span className="font-medium text-[var(--text-primary)]">
+                                    {emp.name}{" "}
+                                    {emp.employeeCode && (
+                                      <span className="text-xs text-[var(--text-muted)]">
+                                        ({emp.employeeCode})
+                                      </span>
+                                    )}
                                   </span>
-                                )}
-                              </span>
-                              <span className="text-xs text-zinc-500">
-                                {emp.pod?.name ?? emp.roleTitle}
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                      {searchResults.brands.length > 0 && (
-                        <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
-                            Brands
-                          </p>
-                          {searchResults.brands.map((b) => (
-                            <Link
-                              key={b.id}
-                              href="/brands"
-                              onClick={() => {
-                                setSearchOpen(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-lavender-soft)]"
-                            >
-                              <span className="font-medium text-zinc-900">{b.name}</span>
-                              <span className="text-xs text-zinc-500">
-                                {b.pod?.name ?? "No Pod"}
-                              </span>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                      {searchResults.tasks.length > 0 && (
-                        <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1">
-                            Tasks
-                          </p>
-                          {searchResults.tasks.map((t) => (
-                            <Link
-                              key={t.id}
-                              href={`/tasks?taskId=${t.id}`}
-                              onClick={() => {
-                                setSearchOpen(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-lavender-soft)]"
-                            >
-                              <span className="font-medium text-zinc-900 truncate pr-2">
-                                {t.title}
-                              </span>
-                              <span className="text-xs text-zinc-500 shrink-0">
-                                {t.brand?.name ?? t.status.replaceAll("_", " ")}
-                              </span>
-                            </Link>
-                          ))}
+                                  <span className="text-xs text-[var(--text-muted)]">
+                                    {emp.pod?.name ?? emp.roleTitle}
+                                  </span>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                          {searchResults.brands.length > 0 && (
+                            <div>
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Brands
+                              </p>
+                              {searchResults.brands.map((b) => (
+                                <Link
+                                  key={b.id}
+                                  href="/brands"
+                                  onClick={() => {
+                                    setSearchOpen(false);
+                                    setSearchQuery("");
+                                  }}
+                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
+                                >
+                                  <span className="font-medium text-[var(--text-primary)]">
+                                    {b.name}
+                                  </span>
+                                  <span className="text-xs text-[var(--text-muted)]">
+                                    {b.pod?.name ?? "No pod"}
+                                  </span>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
+                          {searchResults.tasks.length > 0 && (
+                            <div>
+                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                Tasks
+                              </p>
+                              {searchResults.tasks.map((t) => (
+                                <Link
+                                  key={t.id}
+                                  href={`/tasks?taskId=${t.id}`}
+                                  onClick={() => {
+                                    setSearchOpen(false);
+                                    setSearchQuery("");
+                                  }}
+                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
+                                >
+                                  <span className="font-medium text-[var(--text-primary)] truncate pr-2">
+                                    {t.title}
+                                  </span>
+                                  <span className="text-xs text-[var(--text-muted)] shrink-0">
+                                    {t.brand?.name ?? t.status.replaceAll("_", " ")}
+                                  </span>
+                                </Link>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Manager / Employee Pill Switcher */}
-            <div
-              role="group"
-              aria-label="View mode switcher"
-              className="inline-flex rounded-full bg-white/10 p-1 border border-white/10"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode("MANAGER")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  viewMode === "MANAGER"
-                    ? "bg-[var(--accent-lavender)] text-[var(--accent-lavender-text)]"
-                    : "text-zinc-300 hover:text-white"
-                }`}
-              >
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Manager</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("EMPLOYEE")}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  viewMode === "EMPLOYEE"
-                    ? "bg-[var(--accent-lavender)] text-[var(--accent-lavender-text)]"
-                    : "text-zinc-300 hover:text-white"
-                }`}
-              >
-                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Employee</span>
-              </button>
-            </div>
-
-            {viewMode === "EMPLOYEE" && employees.length > 0 && (
-              <select
-                aria-label="Acting employee account"
-                value={selectedEmployeeId}
-                onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="max-w-[140px] sm:max-w-[180px] rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white focus:border-[var(--accent-lavender)]"
-              >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id} className="text-zinc-900">
-                    {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
-                    {emp.name}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {/* Notifications Bell */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setNotifOpen((o) => !o);
-                  if (!notifOpen) void loadNotifications();
-                }}
-                aria-label="Notifications"
-                className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-zinc-200 hover:bg-white/20 hover:text-white"
-              >
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-lavender)] px-1 text-[10px] font-bold text-[var(--accent-lavender-text)]">
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl border border-[var(--border-subtle)] bg-white shadow-xl text-[var(--text-primary)] z-50">
-                  <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-                    <div>
-                      <p className="text-sm font-semibold text-zinc-900">Updates</p>
-                      <p className="text-xs text-zinc-500">
-                        {unreadCount} unread in{" "}
-                        {viewMode === "MANAGER" ? "Manager" : "Employee"} view
-                      </p>
-                    </div>
-                    {unreadCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void markAllRead()}
-                        className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-lavender-text)] hover:opacity-85"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        Mark all read
-                      </button>
-                    )}
-                  </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border-subtle)]">
-                    {notifications.length === 0 ? (
-                      <p className="px-4 py-6 text-center text-sm text-zinc-500">
-                        You&apos;re all caught up.
-                      </p>
-                    ) : (
-                      notifications.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => void markRead(n)}
-                          className={`w-full text-left px-4 py-3 hover:bg-[var(--bg-page)] transition-colors ${
-                            n.isRead ? "opacity-75" : "bg-[var(--accent-lavender-soft)]/50"
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold text-zinc-900">
-                              {n.title}
-                            </p>
-                            {!n.isRead && (
-                              <span className="mt-1 h-2 w-2 rounded-full bg-[var(--accent-lavender)] shrink-0" />
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-zinc-600 line-clamp-2">
-                            {n.message}
-                          </p>
-                          <p className="mt-1 text-[11px] text-zinc-400">
-                            {new Date(n.createdAt).toLocaleString()}
-                          </p>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Profile Avatar -> Settings */}
-            <Link
-              href="/settings"
-              title={
-                viewMode === "MANAGER"
-                  ? "Manager settings"
-                  : `${selectedEmployee?.name ?? "Employee"} settings`
-              }
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--accent-lavender)] text-xs font-bold text-[var(--accent-lavender-text)] hover:opacity-90"
-            >
-              {activeInitials}
-            </Link>
-          </div>
-        </header>
-
-        {/* Charcoal Page Header Band (#1C1C21) */}
-        <div className="bg-[var(--bg-header)] text-white px-4 pt-6 pb-14 sm:px-8">
-          <div className="mx-auto w-full max-w-[1440px] space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-                    {activeTitle}
-                  </h1>
-                  <Link
-                    href={helpHref}
-                    title={`Help guide for ${activeTitle}`}
-                    aria-label={`Open help guide for ${activeTitle}`}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10 text-xs font-bold text-zinc-200 hover:bg-[var(--accent-lavender)] hover:text-[var(--accent-lavender-text)] hover:border-transparent transition-colors"
+                {/* Role Switcher */}
+                <div
+                  role="group"
+                  aria-label="View mode switcher"
+                  className="inline-flex rounded-full bg-white/10 p-1 border border-[var(--border-dark)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("MANAGER")}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      viewMode === "MANAGER"
+                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                        : "text-[var(--text-on-dark-muted)] hover:text-[var(--text-on-dark)]"
+                    }`}
                   >
-                    ?
-                  </Link>
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Manager</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("EMPLOYEE")}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      viewMode === "EMPLOYEE"
+                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                        : "text-[var(--text-on-dark-muted)] hover:text-[var(--text-on-dark)]"
+                    }`}
+                  >
+                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Employee</span>
+                  </button>
                 </div>
-                <p className="mt-1 text-sm text-zinc-300 max-w-2xl">
-                  {activeSubtitle}
-                </p>
+
+                {viewMode === "EMPLOYEE" && employees.length > 0 && (
+                  <select
+                    aria-label="Acting employee account"
+                    value={selectedEmployeeId}
+                    onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                    className="max-w-[160px] rounded-full border border-[var(--border-dark)] bg-white/10 px-3 py-1.5 text-xs text-[var(--text-on-dark)] focus:border-[var(--accent-primary)]"
+                  >
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id} className="text-[var(--text-primary)]">
+                        {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
+                        {emp.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Notification Bell */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifOpen((o) => !o);
+                      if (!notifOpen) void loadNotifications();
+                    }}
+                    aria-label="Notifications"
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-[var(--text-on-dark)] hover:bg-white/20"
+                  >
+                    <Bell className="h-4 w-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold text-[var(--accent-primary-text)]">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-xl text-[var(--text-primary)] z-50">
+                      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
+                        <div>
+                          <p className="text-sm font-semibold text-[var(--text-primary)]">
+                            Updates
+                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {unreadCount} unread in{" "}
+                            {viewMode === "MANAGER" ? "Manager" : "Employee"} view
+                          </p>
+                        </div>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => void markAllRead()}
+                            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-3 py-1 text-xs font-semibold text-[var(--accent-primary-text)] hover:bg-[var(--accent-primary-hover)]"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border-subtle)]">
+                        {notifications.length === 0 ? (
+                          <p className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">
+                            You&apos;re all caught up.
+                          </p>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              type="button"
+                              onClick={() => void markRead(n)}
+                              className={`w-full text-left px-4 py-3 hover:bg-[var(--accent-soft)] transition-colors ${
+                                n.isRead ? "opacity-75" : "bg-[var(--accent-soft)]/60"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                                  {n.title}
+                                </p>
+                                {!n.isRead && (
+                                  <span className="mt-1 h-2 w-2 rounded-full bg-[var(--accent-primary)] border border-[var(--text-primary)]/20 shrink-0" />
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-2">
+                                {n.message}
+                              </p>
+                              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                                {new Date(n.createdAt).toLocaleString()}
+                              </p>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
+            </header>
 
-              {override?.actions && (
+            {/* Page-Specific Filters & Actions Bar inside Dark Header Band */}
+            {(override?.filters || override?.actions) && (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  {override.actions}
+                  {override?.filters}
                 </div>
-              )}
-            </div>
-
-            {override?.filters && (
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {override.filters}
+                <div className="flex flex-wrap items-center gap-2">
+                  {override?.actions}
+                </div>
               </div>
             )}
           </div>
         </div>
 
-        {/* Overlapping Light Grey Page Body (#F4F4F6) */}
+        {/* Overlapping Light Frosted Content Container */}
         <main
           id="main-content"
-          className="-mt-8 relative z-10 flex-1 mx-auto w-full max-w-[1440px] px-4 pb-10 sm:px-8"
+          className="-mt-8 relative z-10 flex-1 mx-auto w-full max-w-[1440px] px-4 pb-12 sm:px-8"
         >
           {children}
         </main>
