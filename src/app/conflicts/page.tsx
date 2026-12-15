@@ -1,7 +1,18 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Play, RefreshCw, AlertTriangle, UserCheck, CheckCircle2, AlertCircle, Info, Layers } from "lucide-react";
+import {
+  Play,
+  RefreshCw,
+  AlertTriangle,
+  UserCheck,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  Layers,
+  ChevronDown,
+  ChevronRight,
+} from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PillTabs } from "@/components/PillTabs";
 import { HandoverCard, HandoverBrandData } from "@/components/HandoverCard";
@@ -53,22 +64,54 @@ interface SuggestionItem {
 function humanConflictLabel(type: string) {
   switch (type) {
     case "NO_ONE_AVAILABLE":
-      return "Nobody covering";
+      return "Gap";
     case "UNDERSTAFFED":
-      return "Needs one more person";
+      return "Gap";
     case "EXCESS_WORKLOAD":
-      return "Over daily workload limit";
     case "LEAVE_CLASH":
-      return "Away on approved leave";
     case "WEEKLY_OFF_VIOLATION":
-      return "Needs a weekly rest day";
+      return "Rule issue";
     case "PREFERENCE_BROKEN":
       return "Scheduled on preferred day off";
     case "NO_BACKUP_RISK":
       return "Only one person trained";
     default:
-      return "Needs attention";
+      return "Rule issue";
   }
+}
+
+function isCoverageGapType(type: string) {
+  return type === "NO_ONE_AVAILABLE" || type === "UNDERSTAFFED";
+}
+
+function isRuleWarningType(type: string) {
+  return (
+    type === "WEEKLY_OFF_VIOLATION" ||
+    type === "EXCESS_WORKLOAD" ||
+    type === "LEAVE_CLASH"
+  );
+}
+
+interface GroupedBrandRisk {
+  brandName: string;
+  items: Array<{ key: string; item: ConflictItem }>;
+}
+
+function getConflictKey(item: ConflictItem, idx: number): string {
+  return (
+    item.id ??
+    `${item.conflictType}-${item.brandProcessId ?? item.employeeId ?? item.title}-${item.date}-${idx}`
+  );
+}
+
+function formatBrandRiskSummary(brandName: string, count: number): string {
+  if (count >= 4) {
+    return `${brandName}: no backup on all ${count} processes`;
+  }
+  if (count === 1) {
+    return `${brandName}: no backup on 1 process`;
+  }
+  return `${brandName}: no backup on ${count} processes`;
 }
 
 export default function ConflictsPage() {
@@ -82,7 +125,8 @@ export default function ConflictsPage() {
   const [severityFilter, setSeverityFilter] = useState<"ALL" | "GAP" | "AT_RISK" | "INFO">(
     "ALL"
   );
-  const [selectedIdx, setSelectedIdx] = useState<number>(0);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
 
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [handover, setHandover] = useState<HandoverBrandData | null>(null);
@@ -127,12 +171,67 @@ export default function ConflictsPage() {
       ? rawConflicts.filter((c) => c.employee?.id === selectedEmployeeId)
       : rawConflicts;
 
-  const filtered = scopedConflicts.filter((c) => {
-    if (severityFilter !== "ALL" && c.severity !== severityFilter) return false;
-    return true;
-  });
+  const keyedConflicts = scopedConflicts.map((item, idx) => ({
+    key: getConflictKey(item, idx),
+    item,
+  }));
 
-  const activeItem = filtered[selectedIdx] ?? filtered[0] ?? null;
+  const datedGaps = keyedConflicts
+    .filter(({ item }) => isCoverageGapType(item.conflictType))
+    .sort((a, b) => formatDateISO(a.item.date).localeCompare(formatDateISO(b.item.date)));
+
+  const ruleWarnings = keyedConflicts
+    .filter(({ item }) => isRuleWarningType(item.conflictType))
+    .sort((a, b) => formatDateISO(a.item.date).localeCompare(formatDateISO(b.item.date)));
+
+  const standingRiskRaw = keyedConflicts.filter(
+    ({ item }) => item.severity === "AT_RISK" && item.conflictType === "NO_BACKUP_RISK"
+  );
+  const otherAtRisk = keyedConflicts.filter(
+    ({ item }) =>
+      item.severity === "AT_RISK" &&
+      item.conflictType !== "NO_BACKUP_RISK" &&
+      !isRuleWarningType(item.conflictType)
+  );
+  const infoNotes = keyedConflicts.filter(({ item }) => item.severity === "INFO");
+
+  const brandRiskMap = new Map<string, GroupedBrandRisk>();
+  for (const entry of standingRiskRaw) {
+    const brandName = entry.item.brandProcess?.brand.name ?? entry.item.title;
+    const existing = brandRiskMap.get(brandName);
+    if (existing) {
+      existing.items.push(entry);
+    } else {
+      brandRiskMap.set(brandName, { brandName, items: [entry] });
+    }
+  }
+  const brandRiskGroups = Array.from(brandRiskMap.values()).sort((a, b) =>
+    a.brandName.localeCompare(b.brandName)
+  );
+
+  const visibleDatedGaps =
+    severityFilter === "ALL" || severityFilter === "GAP" ? datedGaps : [];
+  const visibleBrandGroups =
+    severityFilter === "ALL" || severityFilter === "AT_RISK" ? brandRiskGroups : [];
+  const visibleOtherAtRisk =
+    severityFilter === "ALL" || severityFilter === "AT_RISK" ? otherAtRisk : [];
+  const visibleRuleWarnings =
+    severityFilter === "ALL" ? ruleWarnings : [];
+  const visibleInfoNotes =
+    severityFilter === "ALL" || severityFilter === "INFO" ? infoNotes : [];
+
+  const selectableEntries = [
+    ...visibleDatedGaps,
+    ...visibleBrandGroups.flatMap((g) => g.items),
+    ...visibleOtherAtRisk,
+    ...visibleRuleWarnings,
+    ...visibleInfoNotes,
+  ];
+  const activeEntry =
+    selectableEntries.find((entry) => entry.key === selectedKey) ??
+    selectableEntries[0] ??
+    null;
+  const activeItem = activeEntry?.item ?? null;
 
   useEffect(() => {
     let active = true;
@@ -268,9 +367,15 @@ export default function ConflictsPage() {
     }
   };
 
-  const gapCount = scopedConflicts.filter((c) => c.severity === "GAP").length;
-  const riskCount = scopedConflicts.filter((c) => c.severity === "AT_RISK").length;
-  const infoCount = scopedConflicts.filter((c) => c.severity === "INFO").length;
+  const gapCount = datedGaps.length;
+  const riskCount = brandRiskGroups.length + otherAtRisk.length;
+  const infoCount = infoNotes.length;
+  const totalVisibleRows =
+    visibleDatedGaps.length +
+    visibleBrandGroups.length +
+    visibleOtherAtRisk.length +
+    visibleRuleWarnings.length +
+    visibleInfoNotes.length;
 
   return (
     <div className="space-y-6">
@@ -330,29 +435,29 @@ export default function ConflictsPage() {
         value={severityFilter}
         onChange={(next) => {
           setSeverityFilter(next as typeof severityFilter);
-          setSelectedIdx(0);
+          setSelectedKey(null);
         }}
         items={[
           {
             id: "ALL",
             label: "All",
-            count: scopedConflicts.length,
+            count: gapCount + riskCount + ruleWarnings.length + infoCount,
             icon: Layers,
-            description: "All open coverage gaps, single-person risks and preference notes for this month.",
+            description: "Dated coverage gaps first, then grouped no-backup brands, rule warnings and notes.",
           },
           {
             id: "GAP",
-            label: "Urgent gaps",
+            label: "Gaps (days with nobody)",
             count: gapCount,
             icon: AlertCircle,
             description: "Days with nobody covering or rules broken — fix these first with Suggested cover.",
           },
           {
             id: "AT_RISK",
-            label: "At risk",
+            label: "At risk (no backup)",
             count: riskCount,
             icon: AlertTriangle,
-            description: "Shifts covered by a single person without a named backup.",
+            description: "Standing risks where brands rely on one person with no backup.",
           },
           {
             id: "INFO",
@@ -379,7 +484,7 @@ export default function ConflictsPage() {
             Click <strong>Build this month&apos;s schedule</strong> above to scan for gaps.
           </p>
         </div>
-      ) : filtered.length === 0 ? (
+      ) : totalVisibleRows === 0 ? (
         <div className="surface-card p-10 text-center">
           <CheckCircle2 className="mx-auto h-8 w-8 text-[var(--status-covered)]" />
           <p className="mt-3 text-base font-medium text-[var(--text-main)]">
@@ -392,50 +497,251 @@ export default function ConflictsPage() {
       ) : (
         <section className="grid gap-6 lg:grid-cols-12 items-start">
           {/* Left Dark Issue List */}
-          <div className="lg:col-span-5 panel-dark p-4 space-y-2.5 max-h-[700px] overflow-y-auto">
-            <div className="px-1 pb-1 flex items-center justify-between text-xs text-[var(--text-on-dark-muted)]">
-              <span>{filtered.length} item(s)</span>
+          <div className="lg:col-span-5 panel-dark p-4 space-y-4 max-h-[700px] overflow-y-auto">
+            <div className="px-1 flex items-center justify-between text-xs text-[var(--text-on-dark-muted)]">
+              <span>{totalVisibleRows} item(s)</span>
               <span>Click one to review</span>
             </div>
-            {filtered.map((item, idx) => {
-              const isSelected = activeItem === item;
-              return (
-                <button
-                  key={`${item.date}-${item.conflictType}-${idx}`}
-                  type="button"
-                  onClick={() => setSelectedIdx(idx)}
-                  className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
-                    isSelected
-                      ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
-                      : "border-white/10 bg-white/5 hover:bg-white/10"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <StatusBadge
-                      status={
-                        item.severity === "GAP"
-                          ? "gap"
-                          : item.severity === "AT_RISK"
-                            ? "at_risk"
-                            : "info"
-                      }
-                      label={humanConflictLabel(item.conflictType)}
-                    />
-                    <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
-                      {formatDateISO(item.date)}
-                    </span>
-                  </div>
-                  <p className="text-sm font-medium text-[var(--text-on-dark)]">
-                    {item.brandProcess
-                      ? `${item.brandProcess.brand.name} · ${item.brandProcess.process.code}`
-                      : item.employee?.name ?? item.title}
-                  </p>
-                  <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
-                    {item.explanation}
-                  </p>
-                </button>
-              );
-            })}
+
+            {/* 1. Dated gaps shown first */}
+            {visibleDatedGaps.length > 0 && (
+              <div className="space-y-2">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-red-300">
+                  Dated gaps ({visibleDatedGaps.length})
+                </p>
+                {visibleDatedGaps.map(({ key, item }) => {
+                  const isSelected = activeEntry?.key === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedKey(key)}
+                      className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
+                        isSelected
+                          ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge
+                          status="gap"
+                          label={humanConflictLabel(item.conflictType)}
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
+                          {formatDateISO(item.date)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-[var(--text-on-dark)]">
+                        {item.brandProcess
+                          ? `${item.brandProcess.brand.name} · ${item.brandProcess.process.code}`
+                          : item.employee?.name ?? item.title}
+                      </p>
+                      <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
+                        {item.explanation}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 2. Standing backup risks grouped by brand (no date shown) */}
+            {(visibleBrandGroups.length > 0 || visibleOtherAtRisk.length > 0) && (
+              <div className="space-y-2">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                  No backup — standing risks ({visibleBrandGroups.length + visibleOtherAtRisk.length})
+                </p>
+
+                {visibleBrandGroups.map((group) => {
+                  const isExpanded = Boolean(expandedBrands[group.brandName]);
+                  const hasSelectedChild = group.items.some(
+                    (entry) => entry.key === activeEntry?.key
+                  );
+                  return (
+                    <div
+                      key={group.brandName}
+                      className={`rounded-2xl border transition-all overflow-hidden ${
+                        hasSelectedChild
+                          ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                          : "border-white/10 bg-white/5"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => {
+                          setExpandedBrands((prev) => ({
+                            ...prev,
+                            [group.brandName]: !isExpanded,
+                          }));
+                          if (!hasSelectedChild && group.items[0]) {
+                            setSelectedKey(group.items[0].key);
+                          }
+                        }}
+                        className="w-full text-left p-4 hover:bg-white/10 transition-colors space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <StatusBadge status="at_risk" label="Only one person trained" />
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-on-dark-muted)]">
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
+                            {group.items.length} processes
+                          </span>
+                        </div>
+                        <p className="text-sm font-medium text-[var(--text-on-dark)]">
+                          {formatBrandRiskSummary(group.brandName, group.items.length)}
+                        </p>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="border-t border-white/10 bg-black/20 p-2 space-y-1.5">
+                          {group.items.map(({ key, item }) => {
+                            const isChildSelected = activeEntry?.key === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                onClick={() => setSelectedKey(key)}
+                                className={`w-full text-left rounded-xl px-3 py-2.5 text-xs transition-colors ${
+                                  isChildSelected
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-semibold"
+                                    : "bg-white/5 text-[var(--text-on-dark)] hover:bg-white/12"
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span>
+                                    {item.brandProcess?.process.name ?? item.title}
+                                  </span>
+                                  <span className="opacity-80">
+                                    {item.brandProcess?.process.code ?? ""}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {visibleOtherAtRisk.map(({ key, item }) => {
+                  const isSelected = activeEntry?.key === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedKey(key)}
+                      className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
+                        isSelected
+                          ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge
+                          status="at_risk"
+                          label={humanConflictLabel(item.conflictType)}
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
+                          {formatDateISO(item.date)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-[var(--text-on-dark)]">
+                        {item.brandProcess
+                          ? `${item.brandProcess.brand.name} · ${item.brandProcess.process.code}`
+                          : item.employee?.name ?? item.title}
+                      </p>
+                      <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
+                        {item.explanation}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 3. Rule warnings */}
+            {visibleRuleWarnings.length > 0 && (
+              <div className="space-y-2">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+                  Rule issues ({visibleRuleWarnings.length})
+                </p>
+                {visibleRuleWarnings.map(({ key, item }) => {
+                  const isSelected = activeEntry?.key === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedKey(key)}
+                      className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
+                        isSelected
+                          ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge status="at_risk" label="Rule issue" />
+                        <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
+                          {formatDateISO(item.date)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-[var(--text-on-dark)]">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
+                        {item.explanation}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 4. Preference notes */}
+            {visibleInfoNotes.length > 0 && (
+              <div className="space-y-2">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-[var(--text-on-dark-muted)]">
+                  Notes ({visibleInfoNotes.length})
+                </p>
+                {visibleInfoNotes.map(({ key, item }) => {
+                  const isSelected = activeEntry?.key === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedKey(key)}
+                      className={`w-full text-left rounded-2xl border p-4 transition-all space-y-1.5 ${
+                        isSelected
+                          ? "border-[var(--accent-primary)] bg-white/12 ring-1 ring-[var(--accent-primary)]"
+                          : "border-white/10 bg-white/5 hover:bg-white/10"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusBadge
+                          status="info"
+                          label={humanConflictLabel(item.conflictType)}
+                        />
+                        <span className="text-xs font-semibold text-[var(--text-on-dark-muted)]">
+                          {formatDateISO(item.date)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-[var(--text-on-dark)]">
+                        {item.brandProcess
+                          ? `${item.brandProcess.brand.name} · ${item.brandProcess.process.code}`
+                          : item.employee?.name ?? item.title}
+                      </p>
+                      <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
+                        {item.explanation}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Right Slate-Blue Detail & Cover Suggestions Panel */}
@@ -446,16 +752,19 @@ export default function ConflictsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge
                       status={
-                        activeItem.severity === "GAP"
+                        isCoverageGapType(activeItem.conflictType)
                           ? "gap"
-                          : activeItem.severity === "AT_RISK"
+                          : isRuleWarningType(activeItem.conflictType) ||
+                              activeItem.severity === "AT_RISK"
                             ? "at_risk"
                             : "info"
                       }
                       label={humanConflictLabel(activeItem.conflictType)}
                     />
                     <span className="text-xs font-semibold text-[var(--text-on-slate)]">
-                      {formatDateISO(activeItem.date)}
+                      {activeItem.conflictType === "NO_BACKUP_RISK"
+                        ? "Standing risk"
+                        : formatDateISO(activeItem.date)}
                     </span>
                   </div>
                   <h2 className="text-lg font-medium text-[var(--text-on-slate)]">

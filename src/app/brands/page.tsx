@@ -126,20 +126,25 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 
 function buildBrandSummaryLine(b: BrandItem): string {
   const parts: string[] = [];
-  if (b.ongoingTasksCount > 0) parts.push(`${b.ongoingTasksCount} tasks in progress`);
-  if (b.urgentTasksCount > 0) parts.push(`${b.urgentTasksCount} urgent`);
+  if (b.ongoingTasksCount > 0) parts.push(`${b.ongoingTasksCount} task(s) in progress`);
+  if (b.urgentTasksCount > 0) parts.push(`${b.urgentTasksCount} urgent task(s)`);
   if (parts.length === 0 && b.pendingTasksCount > 0) {
-    parts.push(`${b.pendingTasksCount} waiting to start`);
+    parts.push(`${b.pendingTasksCount} task(s) waiting to start`);
   }
   if (parts.length === 0 && b.completedTasksCount > 0) {
-    parts.push(`${b.completedTasksCount} completed`);
+    parts.push(`${b.completedTasksCount} completed task(s)`);
   }
-  if (parts.length === 0) return "No tasks added yet";
+  if (parts.length === 0) {
+    if (b.priority === "URGENT" || b.priority === "HIGH") {
+      return `No tasks yet · ${PRIORITY_HUMAN_LABELS[b.priority]} SLA tier`;
+    }
+    return "No tasks added yet";
+  }
   return parts.join(", ");
 }
 
 export default function BrandsPage() {
-  const { viewMode } = useViewMode();
+  const { viewMode, selectedEmployeeId } = useViewMode();
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [pods, setPods] = useState<PodOption[]>([]);
   const [processes, setProcesses] = useState<ProcessOption[]>([]);
@@ -154,7 +159,9 @@ export default function BrandsPage() {
   const [podFilter, setPodFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
-  const [sortBy, setSortBy] = useState<"name" | "priority">("priority");
+  const [sortBy, setSortBy] = useState<"active_first" | "priority" | "name">(
+    "active_first"
+  );
   const [riskOnly, setRiskOnly] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
@@ -175,11 +182,23 @@ export default function BrandsPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
+      const brandParams = new URLSearchParams();
+      if (viewMode === "EMPLOYEE") {
+        if (!selectedEmployeeId) {
+          setBrands([]);
+          return;
+        }
+        brandParams.set("viewerRole", "Employee");
+        brandParams.set("viewerEmployeeId", selectedEmployeeId);
+      } else {
+        brandParams.set("viewerRole", "Manager");
+      }
+
       const [bRes, pRes, prRes, bwRes] = await Promise.all([
-        fetch("/api/brands"),
+        fetch(`/api/brands?${brandParams.toString()}`),
         fetch("/api/pods"),
         fetch("/api/processes"),
-        fetch("/api/bandwidth"),
+        viewMode === "MANAGER" ? fetch("/api/bandwidth") : Promise.resolve(null),
       ]);
       if (bRes.ok) {
         const list: BrandItem[] = await bRes.json();
@@ -190,14 +209,16 @@ export default function BrandsPage() {
       }
       if (pRes.ok) setPods(await pRes.json());
       if (prRes.ok) setProcesses(await prRes.json());
-      if (bwRes.ok) {
+      if (bwRes && bwRes.ok) {
         const bwJson = await bwRes.json();
         setBandwidthList(bwJson.employees ?? []);
+      } else if (viewMode === "EMPLOYEE") {
+        setBandwidthList([]);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [viewMode, selectedEmployeeId]);
 
   useEffect(() => {
     let active = true;
@@ -250,7 +271,13 @@ export default function BrandsPage() {
     });
 
     return list.sort((a, b) => {
-      if (sortBy === "priority") {
+      if (sortBy === "active_first") {
+        const aHasActive = a.ongoingTasksCount > 0 || a.urgentTasksCount > 0 ? 0 : 1;
+        const bHasActive = b.ongoingTasksCount > 0 || b.urgentTasksCount > 0 ? 0 : 1;
+        if (aHasActive !== bHasActive) return aHasActive - bHasActive;
+        const diff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (diff !== 0) return diff;
+      } else if (sortBy === "priority") {
         const diff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
         if (diff !== 0) return diff;
       }
@@ -355,7 +382,11 @@ export default function BrandsPage() {
     <div className="space-y-6">
       <PageHeaderConfig
         title="Brands"
-        subtitle="Priorities, live work status, backup coverage and one-click assignment."
+        subtitle={
+          viewMode === "MANAGER"
+            ? "Account priorities, live work status, backup coverage and one-click assignment."
+            : "Your assigned brands, active processes and handover notes."
+        }
         helpAnchor="brands"
         actions={
           viewMode === "MANAGER" ? (
@@ -471,26 +502,31 @@ export default function BrandsPage() {
             <select
               aria-label="Sort brands"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as "name" | "priority")}
+              onChange={(e) =>
+                setSortBy(e.target.value as "active_first" | "priority" | "name")
+              }
               className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
             >
-              <option value="priority">Sort: Priority first</option>
+              <option value="active_first">Sort: Active work first</option>
+              <option value="priority">Sort: Priority tier first</option>
               <option value="name">Sort: A to Z</option>
             </select>
 
-            <select
-              aria-label="Filter by pod"
-              value={podFilter}
-              onChange={(e) => setPodFilter(e.target.value)}
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
-            >
-              <option value="ALL">All pods</option>
-              {pods.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            {viewMode === "MANAGER" && (
+              <select
+                aria-label="Filter by pod"
+                value={podFilter}
+                onChange={(e) => setPodFilter(e.target.value)}
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+              >
+                <option value="ALL">All pods</option>
+                {pods.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         )}
       </section>
@@ -579,41 +615,69 @@ export default function BrandsPage() {
                         </div>
                       </div>
                       <span
+                        title="Account priority tier (separate from live task work status)"
                         className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           PRIORITY_STYLE[brand.priority]
                         }`}
                       >
-                        {PRIORITY_HUMAN_LABELS[brand.priority]}
+                        Priority: {PRIORITY_HUMAN_LABELS[brand.priority]}
                       </span>
                     </div>
 
                     {/* Work Status & 1-Line Task Summary */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
+                        title="Live work status calculated from brand tasks"
                         className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           WORK_STATUS_STYLE[brand.computedStatus]
                         }`}
                       >
-                        {BRAND_STATUS_HUMAN_LABELS[brand.computedStatus]}
+                        Status: {BRAND_STATUS_HUMAN_LABELS[brand.computedStatus]}
                       </span>
                       <span className="text-xs text-[var(--text-muted)]">
                         {buildBrandSummaryLine(brand)}
                       </span>
                     </div>
 
-                    {/* Coverage Bar */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Coverage &amp; backup</span>
-                        <span className="font-semibold text-[var(--text-main)]">
-                          {coveragePct}% covered ({backedUpBps}/{activeBps.length} backed up)
-                        </span>
+                    {/* Separate Days Covered & Backup Lines (No Contradiction) */}
+                    <div className="space-y-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[var(--text-muted)]">Days covered</span>
+                          <span className="font-semibold text-[var(--text-main)]">
+                            {activeBps.length === 0
+                              ? "No processes"
+                              : coveredBps === activeBps.length
+                                ? "All required days"
+                                : `${coveredBps} of ${activeBps.length} processes`}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
+                          <div
+                            className={`h-full rounded-full ${
+                              assignedPeople.length === 0 || coveredBps < activeBps.length
+                                ? "bg-[var(--status-gap)]"
+                                : "bg-[var(--status-covered)]"
+                            }`}
+                            style={{ width: `${coveragePct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
-                        <div
-                          className={`h-full rounded-full ${stripColor}`}
-                          style={{ width: `${coveragePct}%` }}
-                        />
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[var(--text-muted)]">Backup</span>
+                        <span
+                          className={`font-semibold ${
+                            backedUpBps === 0
+                              ? "text-[var(--status-risk-text)]"
+                              : "text-[var(--status-covered-text)]"
+                          }`}
+                        >
+                          {backedUpBps === 0
+                            ? "No backup person"
+                            : backedUpBps === 1
+                              ? "1 backup ready"
+                              : `${backedUpBps} backups ready`}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -651,11 +715,18 @@ export default function BrandsPage() {
                     </div>
 
                     {singlePersonRisk ? (
-                      <StatusBadge status="at_risk" label="Single person, no backup" />
+                      <StatusBadge status="at_risk" label="No backup person" />
                     ) : missingBackup ? (
                       <StatusBadge status="at_risk" label="Needs backup" />
                     ) : (
-                      <StatusBadge status="covered" label="Backed up" />
+                      <StatusBadge
+                        status="covered"
+                        label={
+                          backedUpBps === 1
+                            ? "1 backup ready"
+                            : `${backedUpBps} backups ready`
+                        }
+                      />
                     )}
                   </div>
                 </div>
@@ -685,14 +756,14 @@ export default function BrandsPage() {
                       PRIORITY_STYLE[selectedBrand.priority]
                     }`}
                   >
-                    {PRIORITY_HUMAN_LABELS[selectedBrand.priority]}
+                    Priority: {PRIORITY_HUMAN_LABELS[selectedBrand.priority]}
                   </span>
                   <span
                     className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                       WORK_STATUS_STYLE[selectedBrand.computedStatus]
                     }`}
                   >
-                    {BRAND_STATUS_HUMAN_LABELS[selectedBrand.computedStatus]}
+                    Status: {BRAND_STATUS_HUMAN_LABELS[selectedBrand.computedStatus]}
                   </span>
                 </div>
                 {selectedBrand.websiteUrl && (
@@ -732,42 +803,52 @@ export default function BrandsPage() {
 
             {/* Priority & Manual Status Controls */}
             <div className="rounded-2xl bg-[var(--bg-page)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap gap-3 text-zinc-700">
-                <span>{buildBrandSummaryLine(selectedBrand)}</span>
-                <span>· Total weight: {selectedBrand.totalWorkloadWeight}u</span>
+              <div className="space-y-0.5 text-zinc-700">
+                <p>
+                  {buildBrandSummaryLine(selectedBrand)} · Total weight: {selectedBrand.totalWorkloadWeight}u
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Account priority sets importance tier; Work status reflects task progress.
+                </p>
               </div>
               {viewMode === "MANAGER" && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    aria-label="Brand priority"
-                    value={selectedBrand.priority}
-                    onChange={(e) =>
-                      void handlePatchBrand(selectedBrand.id, {
-                        priority: e.target.value as TaskPriority,
-                      })
-                    }
-                    className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold"
-                  >
-                    <option value="URGENT">Urgent</option>
-                    <option value="HIGH">High</option>
-                    <option value="MEDIUM">Normal</option>
-                    <option value="LOW">Low</option>
-                  </select>
-                  <select
-                    aria-label="Brand status override"
-                    value={selectedBrand.manualStatus ?? "AUTO"}
-                    onChange={(e) =>
-                      void handlePatchBrand(selectedBrand.id, {
-                        manualStatus: e.target.value === "AUTO" ? null : e.target.value,
-                      })
-                    }
-                    className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold"
-                  >
-                    <option value="AUTO">Auto status (from tasks)</option>
-                    <option value="ON_HOLD">On hold</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="INACTIVE">Inactive</option>
-                  </select>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                    Priority
+                    <select
+                      aria-label="Brand priority"
+                      value={selectedBrand.priority}
+                      onChange={(e) =>
+                        void handlePatchBrand(selectedBrand.id, {
+                          priority: e.target.value as TaskPriority,
+                        })
+                      }
+                      className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      <option value="URGENT">Urgent</option>
+                      <option value="HIGH">High</option>
+                      <option value="MEDIUM">Normal</option>
+                      <option value="LOW">Low</option>
+                    </select>
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                    Work status
+                    <select
+                      aria-label="Brand status override"
+                      value={selectedBrand.manualStatus ?? "AUTO"}
+                      onChange={(e) =>
+                        void handlePatchBrand(selectedBrand.id, {
+                          manualStatus: e.target.value === "AUTO" ? null : e.target.value,
+                        })
+                      }
+                      className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      <option value="AUTO">Auto (from tasks)</option>
+                      <option value="ON_HOLD">On hold</option>
+                      <option value="COMPLETED">Completed</option>
+                      <option value="INACTIVE">Inactive</option>
+                    </select>
+                  </label>
                 </div>
               )}
             </div>

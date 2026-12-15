@@ -7,6 +7,8 @@ import {
   Plane,
   Star,
   ArrowLeftRight,
+  AlertCircle,
+  AlertTriangle,
   HelpCircle,
 } from "lucide-react";
 
@@ -19,6 +21,7 @@ export const ROSTER_STATUS_META: Record<
     description: string;
     Icon: typeof Briefcase;
     pillClass: string;
+    gridExceptionClass: string;
     dotClass: string;
   }
 > = {
@@ -27,7 +30,9 @@ export const ROSTER_STATUS_META: Record<
     description: "Scheduled to cover assigned brands on this day.",
     Icon: Briefcase,
     pillClass:
-      "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered-border)]",
+      "bg-white text-[var(--text-muted)] border-[var(--border-subtle)]",
+    gridExceptionClass:
+      "bg-white/95 text-[var(--text-muted)] border-[var(--border-subtle)]",
     dotClass: "bg-[var(--status-covered)]",
   },
   WO: {
@@ -35,7 +40,9 @@ export const ROSTER_STATUS_META: Record<
     description: "Scheduled weekly rest day.",
     Icon: Moon,
     pillClass:
-      "bg-[var(--priority-low-bg)] text-[var(--priority-low-text)] border-[var(--priority-low-border)]",
+      "bg-slate-200/85 text-slate-900 border-slate-300",
+    gridExceptionClass:
+      "bg-slate-200/90 text-slate-900 border-slate-300",
     dotClass: "bg-[var(--text-muted)]",
   },
   L: {
@@ -43,7 +50,9 @@ export const ROSTER_STATUS_META: Record<
     description: "Away on approved planned, sick, or emergency leave.",
     Icon: Plane,
     pillClass:
-      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]",
+      "bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]",
+    gridExceptionClass:
+      "bg-[#FEF3C7] text-[#92400E] border-[#F59E0B]",
     dotClass: "bg-[var(--status-risk)]",
   },
   H: {
@@ -51,7 +60,9 @@ export const ROSTER_STATUS_META: Record<
     description: "Public holiday rest day.",
     Icon: Star,
     pillClass:
-      "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)] border-[var(--priority-normal-border)]",
+      "bg-[#E0E7FF] text-[#3730A3] border-[#818CF8]",
+    gridExceptionClass:
+      "bg-[#E0E7FF] text-[#3730A3] border-[#818CF8]",
     dotClass: "bg-[var(--priority-normal-text)]",
   },
   CO: {
@@ -59,7 +70,9 @@ export const ROSTER_STATUS_META: Record<
     description: "Compensatory day earned for extra holiday coverage.",
     Icon: ArrowLeftRight,
     pillClass:
-      "bg-[var(--accent-soft)] text-[var(--accent-soft-text)] border-[var(--border-subtle)]",
+      "bg-[#DBEAFE] text-[#1E40AF] border-[#60A5FA]",
+    gridExceptionClass:
+      "bg-[#DBEAFE] text-[#1E40AF] border-[#60A5FA]",
     dotClass: "bg-[var(--priority-normal-text)]",
   },
 };
@@ -68,16 +81,98 @@ export function RosterStatusPill({
   code,
   tooltip,
   compact = false,
+  variant = "badge",
+  hasGap = false,
+  hasRuleIssue = false,
   hasManualEdit = false,
 }: {
   code: RosterCode;
   tooltip?: string;
   compact?: boolean;
+  variant?: "badge" | "grid";
+  hasGap?: boolean;
+  hasRuleIssue?: boolean;
   hasManualEdit?: boolean;
 }) {
   const meta = ROSTER_STATUS_META[code];
-  const Icon = meta.Icon;
+  const Icon = hasGap ? AlertCircle : hasRuleIssue ? AlertTriangle : meta.Icon;
   const fullTooltip = tooltip ?? `${meta.label} — ${meta.description}`;
+
+  if (hasGap) {
+    return (
+      <span
+        title={fullTooltip}
+        aria-label={fullTooltip}
+        className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#DC2626] bg-[#FEE2E2] px-2.5 py-0.5 text-xs font-bold text-[#991B1B]"
+      >
+        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Gap</span>
+        {hasManualEdit && (
+          <span
+            className="h-1.5 w-1.5 rounded-full bg-[#991B1B]"
+            aria-label="Manually edited"
+          />
+        )}
+      </span>
+    );
+  }
+
+  if (hasRuleIssue) {
+    return (
+      <span
+        title={fullTooltip}
+        aria-label={fullTooltip}
+        className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#F59E0B] bg-[#FEF3C7] px-2.5 py-0.5 text-xs font-bold text-[#92400E]"
+      >
+        <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Rule issue</span>
+        {hasManualEdit && (
+          <span
+            className="h-1.5 w-1.5 rounded-full bg-[#92400E]"
+            aria-label="Manually edited"
+          />
+        )}
+      </span>
+    );
+  }
+
+  if (variant === "grid") {
+    if (code === "W") {
+      return (
+        <span
+          title={fullTooltip}
+          aria-label={fullTooltip}
+          className={`relative inline-flex h-7 w-8 items-center justify-center rounded-lg border ${meta.gridExceptionClass}`}
+        >
+          <Briefcase className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="sr-only">Working</span>
+          {hasManualEdit && (
+            <span
+              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-[var(--text-primary)]"
+              aria-label="Manually edited"
+            />
+          )}
+        </span>
+      );
+    }
+
+    return (
+      <span
+        title={fullTooltip}
+        aria-label={fullTooltip}
+        className={`inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.gridExceptionClass}`}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{meta.label}</span>
+        {hasManualEdit && (
+          <span
+            className="h-1.5 w-1.5 rounded-full bg-[var(--text-primary)]"
+            aria-label="Manually edited"
+          />
+        )}
+      </span>
+    );
+  }
 
   if (compact) {
     return (
@@ -170,6 +265,24 @@ export function RosterKeyPopover({ darkTrigger = false }: { darkTrigger?: boolea
               </div>
             );
           })}
+          <div className="flex items-start gap-2.5 text-xs">
+            <RosterStatusPill code="W" hasGap />
+            <div>
+              <p className="font-semibold text-[var(--text-primary)]">Gap</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Nobody covers a required process on this day — click to fix.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-2.5 text-xs">
+            <RosterStatusPill code="W" hasRuleIssue />
+            <div>
+              <p className="font-semibold text-[var(--text-primary)]">Rule issue</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Rule warning such as missing weekly off or over workload limit.
+              </p>
+            </div>
+          </div>
           <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <span className="h-2 w-2 rounded-full bg-[var(--text-primary)] shrink-0" />
             <span>Dark dot marks a manual change saved by a manager.</span>

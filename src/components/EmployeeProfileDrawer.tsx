@@ -94,10 +94,22 @@ interface AttendanceRec {
 
 interface BrandProcessOption {
   id: string;
+  brandId: string;
   brandName: string;
   processCode: string;
   processId: string;
   workloadWeight: number;
+}
+
+interface DrawerTaskItem {
+  id: string;
+  title: string;
+  priority: string;
+  status: string;
+  deadline: string | null;
+  estimatedMinutes: number;
+  actualMinutes: number;
+  brand: { name: string } | null;
 }
 
 type DrawerTab =
@@ -143,6 +155,8 @@ export function EmployeeProfileDrawer({
   const [leaves, setLeaves] = useState<LeaveItem[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRec[]>([]);
   const [bpOptions, setBpOptions] = useState<BrandProcessOption[]>([]);
+  const [drawerTasks, setDrawerTasks] = useState<DrawerTaskItem[]>([]);
+  const [brandChoices, setBrandChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [statusMsg, setStatusMsg] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -150,6 +164,15 @@ export function EmployeeProfileDrawer({
   const [allocBpId, setAllocBpId] = useState("");
   const [allocType, setAllocType] = useState<"PRIMARY" | "BACKUP">("PRIMARY");
   const [allocBusy, setAllocBusy] = useState(false);
+
+  const [showAssignTaskForm, setShowAssignTaskForm] = useState(false);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskBrandId, setTaskBrandId] = useState("");
+  const [taskPriority, setTaskPriority] = useState<"URGENT" | "HIGH" | "MEDIUM" | "LOW">("MEDIUM");
+  const [taskEstimatedMinutes, setTaskEstimatedMinutes] = useState(60);
+  const [taskDeadline, setTaskDeadline] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskBusy, setTaskBusy] = useState(false);
 
   const [fbDesc, setFbDesc] = useState("");
   const [fbType, setFbType] = useState<"APPRECIATION" | "IMPROVEMENT_REQUIRED" | "GENERAL">(
@@ -160,19 +183,20 @@ export function EmployeeProfileDrawer({
   const loadDrawerDetails = useCallback(async () => {
     if (!employee) return;
     try {
-      const [fbRes, lvRes, attRes, brRes] = await Promise.all([
+      const [fbRes, lvRes, attRes, brRes, taskRes] = await Promise.all([
         fetch(
           `/api/feedback?employeeId=${employee.id}&viewerRole=${
             isManager ? "Manager" : "Employee"
           }&viewerEmployeeId=${employee.id}`
         ),
-        fetch(`/api/leave?employeeId=${employee.id}`),
+        fetch(`/api/leaves?employeeId=${employee.id}`),
         fetch(
           `/api/attendance?employeeId=${employee.id}&viewerRole=${
             isManager ? "Manager" : "Employee"
           }&viewerEmployeeId=${employee.id}`
         ),
         fetch("/api/brands"),
+        fetch(`/api/tasks?employeeId=${employee.id}`),
       ]);
       if (fbRes.ok) setFeedbacks(await fbRes.json());
       if (lvRes.ok) {
@@ -190,10 +214,13 @@ export function EmployeeProfileDrawer({
       if (brRes.ok) {
         const brands = await brRes.json();
         const opts: BrandProcessOption[] = [];
+        const bChoices: Array<{ id: string; name: string }> = [];
         for (const b of brands) {
+          bChoices.push({ id: b.id, name: b.name });
           for (const bp of b.brandProcesses ?? []) {
             opts.push({
               id: bp.id,
+              brandId: b.id,
               brandName: b.name,
               processCode: bp.process.code,
               processId: bp.processId,
@@ -202,6 +229,11 @@ export function EmployeeProfileDrawer({
           }
         }
         setBpOptions(opts);
+        setBrandChoices(bChoices);
+      }
+      if (taskRes.ok) {
+        const taskList = await taskRes.json();
+        setDrawerTasks(Array.isArray(taskList) ? taskList : []);
       }
     } catch {
       // ignore
@@ -294,6 +326,47 @@ export function EmployeeProfileDrawer({
       }
     } finally {
       setFbBusy(false);
+    }
+  };
+
+  const handleAssignTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taskTitle.trim()) return;
+    setTaskBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await fetch("/api/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actorRole: "Manager",
+          actorName: "Operations Manager",
+          title: taskTitle.trim(),
+          description: taskDescription.trim() || null,
+          brandId: taskBrandId || null,
+          priority: taskPriority,
+          estimatedMinutes: Number(taskEstimatedMinutes) || 60,
+          deadline: taskDeadline || null,
+          assigneeId: employee.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStatusMsg({ type: "err", text: json.error ?? "Could not assign task." });
+      } else {
+        setStatusMsg({ type: "ok", text: `Task assigned to ${employee.name}.` });
+        setTaskTitle("");
+        setTaskBrandId("");
+        setTaskPriority("MEDIUM");
+        setTaskEstimatedMinutes(60);
+        setTaskDeadline("");
+        setTaskDescription("");
+        setShowAssignTaskForm(false);
+        onDataChanged();
+        await loadDrawerDetails();
+      }
+    } finally {
+      setTaskBusy(false);
     }
   };
 
@@ -402,7 +475,15 @@ export function EmployeeProfileDrawer({
             { id: "overview", label: "Overview", icon: User },
             { id: "skills", label: "Skills", count: employee.skills.length, icon: Award },
             { id: "brands", label: "Brands", count: employee.assignments.length, icon: Briefcase },
-            { id: "tasks", label: "Tasks", icon: CheckSquare },
+            {
+              id: "tasks",
+              label: "Tasks",
+              count:
+                drawerTasks.length > 0
+                  ? drawerTasks.length
+                  : (employee.taskAssignments ?? []).length,
+              icon: CheckSquare,
+            },
             { id: "attendance", label: "Attendance", icon: ClipboardCheck },
             { id: "feedback", label: "Feedback", count: feedbacks.length, icon: MessageSquarePlus },
           ]}
@@ -597,11 +678,191 @@ export function EmployeeProfileDrawer({
 
         {/* 4. TASKS */}
         {tab === "tasks" && (
-          <div className="space-y-2.5 text-xs">
-            {(employee.taskAssignments ?? []).length === 0 ? (
+          <div className="space-y-4 text-xs">
+            {isManager && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  Tasks for {employee.name}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAssignTaskForm((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {showAssignTaskForm ? "Cancel" : "Assign task"}
+                </button>
+              </div>
+            )}
+
+            {isManager && showAssignTaskForm && (
+              <form
+                onSubmit={handleAssignTask}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 p-4 space-y-3"
+              >
+                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  New task for {employee.name}
+                </p>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="drawer-task-title"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Task title *
+                    </label>
+                    <input
+                      id="drawer-task-title"
+                      required
+                      value={taskTitle}
+                      onChange={(e) => setTaskTitle(e.target.value)}
+                      placeholder="e.g. Clear NDR queue before 5 PM"
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="drawer-task-brand"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Brand (optional)
+                    </label>
+                    <select
+                      id="drawer-task-brand"
+                      value={taskBrandId}
+                      onChange={(e) => setTaskBrandId(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    >
+                      <option value="">General operations</option>
+                      {brandChoices.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="drawer-task-priority"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Priority
+                    </label>
+                    <select
+                      id="drawer-task-priority"
+                      value={taskPriority}
+                      onChange={(e) =>
+                        setTaskPriority(
+                          e.target.value as "URGENT" | "HIGH" | "MEDIUM" | "LOW"
+                        )
+                      }
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    >
+                      <option value="URGENT">Urgent</option>
+                      <option value="HIGH">High</option>
+                      <option value="MEDIUM">Normal</option>
+                      <option value="LOW">Low</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="drawer-task-est"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Planned minutes
+                    </label>
+                    <input
+                      id="drawer-task-est"
+                      type="number"
+                      min={5}
+                      max={10000}
+                      value={taskEstimatedMinutes}
+                      onChange={(e) => setTaskEstimatedMinutes(Number(e.target.value))}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="drawer-task-deadline"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Deadline (optional)
+                    </label>
+                    <input
+                      id="drawer-task-deadline"
+                      type="date"
+                      value={taskDeadline}
+                      onChange={(e) => setTaskDeadline(e.target.value)}
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="drawer-task-desc"
+                      className="block text-xs font-medium text-[var(--text-muted)] mb-1"
+                    >
+                      Notes (optional)
+                    </label>
+                    <textarea
+                      id="drawer-task-desc"
+                      rows={2}
+                      value={taskDescription}
+                      onChange={(e) => setTaskDescription(e.target.value)}
+                      placeholder="Short instructions or pending context..."
+                      className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[13px]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="submit"
+                    disabled={taskBusy}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                    {taskBusy ? "Assigning..." : "Create & assign task"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {drawerTasks.length === 0 && (employee.taskAssignments ?? []).length === 0 ? (
               <p className="py-6 text-center text-zinc-500">
-                No open tasks assigned to {employee.name}.
+                No tasks assigned to {employee.name}.
               </p>
+            ) : drawerTasks.length > 0 ? (
+              <div className="space-y-2.5">
+                {drawerTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-bold text-zinc-900">{task.title}</p>
+                      <p className="text-zinc-500">
+                        {task.brand?.name ?? "General"} ·{" "}
+                        {task.deadline ? `Due ${task.deadline.slice(0, 10)}` : "Open timeline"} ·{" "}
+                        {Math.round(task.actualMinutes)}/{Math.round(task.estimatedMinutes)} min
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
+                        {task.priority === "MEDIUM" ? "Normal" : task.priority}
+                      </span>
+                      <span className="rounded-full bg-[var(--bg-page)] px-2.5 py-1 font-semibold text-zinc-700">
+                        {task.status.replaceAll("_", " ")}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
               employee.taskAssignments?.map(({ task }) => (
                 <div

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { formatDateISO } from "@/lib/validators";
+import { computeMonthlyAttendanceCounts } from "@/lib/workforce";
 import { AttendanceStatus } from "@prisma/client";
 
 function parseMonthBounds(monthKey: string) {
@@ -62,9 +63,7 @@ export async function GET(req: Request) {
       prisma.attendanceRecord.findMany({
         where: {
           employeeId: { in: empIds },
-          date: dateParam
-            ? new Date(`${dateParam}T00:00:00.000Z`)
-            : { gte: start, lte: end },
+          date: { gte: start, lte: end },
         },
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         include: {
@@ -94,8 +93,8 @@ export async function GET(req: Request) {
         where: {
           employeeId: { in: empIds },
           status: "APPROVED",
-          startDate: { lte: dateParam ? new Date(`${dateParam}T00:00:00.000Z`) : end },
-          endDate: { gte: dateParam ? new Date(`${dateParam}T00:00:00.000Z`) : start },
+          startDate: { lte: end },
+          endDate: { gte: start },
         },
       }),
       prisma.publicHoliday.findMany({
@@ -147,14 +146,23 @@ export async function GET(req: Request) {
       };
     });
 
+    const monthlyStats = computeMonthlyAttendanceCounts({
+      monthKey: effectiveMonth,
+      records,
+      approvedLeaves,
+    });
+
     const summary = {
       date: targetDateStr,
       month: effectiveMonth,
       totalEmployees: employees.length,
-      present: records.filter((r) => r.status === "PRESENT").length,
-      absent: records.filter((r) => r.status === "ABSENT").length,
-      halfDay: records.filter((r) => r.status === "HALF_DAY").length,
-      late: records.filter((r) => r.status === "LATE").length,
+      present: monthlyStats.presentCount,
+      presentExact: monthlyStats.presentExactCount,
+      absent: monthlyStats.absentCount,
+      halfDay: monthlyStats.halfDayCount,
+      late: monthlyStats.lateCount,
+      monthLeaveDays: monthlyStats.leaveCount,
+      leaveDates: monthlyStats.leaveDates,
       unmarkedOnDay: dailyComparison.filter((d) => !d.attendanceStatus).length,
       scheduledWorkingOnDay: dailyComparison.filter(
         (d) => d.rosterStatus === "W" || d.rosterStatus === "CO"

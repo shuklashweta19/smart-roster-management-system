@@ -249,7 +249,7 @@ export function RosterCellModal({
               </p>
               <StatusBadge
                 status={overWorkload ? "gap" : "covered"}
-                label={`Workload: ${plannedWorkload} / ${employee.dailyWorkloadLimit}`}
+                label={`Workload: ${plannedWorkload} of ${employee.dailyWorkloadLimit} units`}
               />
             </div>
             {overWorkload && (
@@ -295,7 +295,9 @@ export function RosterCellModal({
                           {bp.processCode}
                         </span>
                       </span>
-                      <span className="text-slate-500">+{bp.workloadWeight}u</span>
+                      <span className="text-slate-500">
+                        +{bp.workloadWeight} {bp.workloadWeight === 1 ? "unit" : "units"}
+                      </span>
                     </label>
                   );
                 })

@@ -10,20 +10,17 @@ import {
   Users,
   Store,
   CalendarOff,
-  History,
   Menu,
   X,
   UserCheck,
   ShieldCheck,
   CheckSquare,
   ClipboardCheck,
-  Settings,
   HelpCircle,
   Search,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  MoreHorizontal,
 } from "lucide-react";
 import { useViewMode } from "./ViewModeContext";
 import { usePageHeader } from "./PageHeaderContext";
@@ -33,22 +30,18 @@ interface NavItem {
   label: string;
   icon: typeof LayoutDashboard;
   managerOnly?: boolean;
+  employeeOnly?: boolean;
 }
 
-const MAIN_NAV_ITEMS: NavItem[] = [
+const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/roster", label: "Roster", icon: CalendarRange },
   { href: "/conflicts", label: "Needs attention", icon: AlertTriangle, managerOnly: true },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare, employeeOnly: true },
+  { href: "/attendance", label: "Attendance", icon: ClipboardCheck, employeeOnly: true },
   { href: "/leave", label: "Leave and time off", icon: CalendarOff },
   { href: "/team", label: "Team", icon: Users, managerOnly: true },
   { href: "/brands", label: "Brands", icon: Store },
-];
-
-const EXTRA_NAV_ITEMS: NavItem[] = [
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
-  { href: "/history", label: "History", icon: History, managerOnly: true },
-  { href: "/settings", label: "Settings", icon: Settings },
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
@@ -140,7 +133,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
@@ -180,10 +174,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
       if (e.key === "Escape") {
         setSearchOpen(false);
+        setUserMenuOpen(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setUserMenuOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -223,7 +227,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         );
         if (active && res.ok) {
           const data = await res.json();
-          const count = Number(data?.monthGapsCount ?? data?.todayGapsCount ?? 0);
+          const count = Number(
+            (data?.monthGapsCount ?? data?.todayGapsCount ?? 0) +
+              (data?.ruleIssuesCount ?? 0) +
+              (data?.atRiskBrandCount ?? 0)
+          );
           setAttentionCount(Number.isFinite(count) ? count : 0);
         }
       } catch {
@@ -286,59 +294,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const renderSidebarGroups = (isCompact: boolean) => {
-    const mainItems = MAIN_NAV_ITEMS.filter(
-      (item) => !item.managerOnly || viewMode === "MANAGER"
-    );
-    const extraItems = EXTRA_NAV_ITEMS.filter(
-      (item) => !item.managerOnly || viewMode === "MANAGER"
-    );
-    const extraHasActive = extraItems.some((item) =>
-      pathname.startsWith(item.href)
-    );
+    const visibleItems = SIDEBAR_NAV_ITEMS.filter((item) => {
+      if (item.managerOnly && viewMode !== "MANAGER") return false;
+      if (item.employeeOnly && viewMode !== "EMPLOYEE") return false;
+      return true;
+    });
 
     return (
-      <div className="space-y-4">
-        {/* Group 1: Main */}
-        <div className="space-y-1">
-          {!isCompact && (
-            <p className="px-4 pt-1 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-on-dark-muted)]">
-              Main
-            </p>
-          )}
-          {mainItems.map((item) => renderNavLink(item, isCompact))}
-        </div>
-
-        {/* Group 2: Extras (collapsed "More tools") */}
-        <div className="space-y-1 border-t border-[var(--border-dark)] pt-3">
-          <button
-            type="button"
-            onClick={() => setMoreToolsOpen((o) => !o)}
-            aria-expanded={moreToolsOpen}
-            title={isCompact ? "More tools" : undefined}
-            className={`flex w-full items-center rounded-full px-4 py-2 text-[14px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
-              extraHasActive && !moreToolsOpen
-                ? "text-[var(--accent-primary)]"
-                : "text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
-            } ${isCompact ? "justify-center px-2" : "justify-between"}`}
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <MoreHorizontal className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              {!isCompact && <span>More tools</span>}
-            </span>
-            {!isCompact &&
-              (moreToolsOpen ? (
-                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-              ))}
-          </button>
-
-          {moreToolsOpen && (
-            <div className="space-y-1 pt-1">
-              {extraItems.map((item) => renderNavLink(item, isCompact))}
-            </div>
-          )}
-        </div>
+      <div className="space-y-1">
+        {visibleItems.map((item) => renderNavLink(item, isCompact))}
       </div>
     );
   };
@@ -408,9 +372,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Bottom User Card */}
         <div className="p-3 border-t border-[var(--border-dark)]">
-          <Link
-            href="/settings"
-            className={`flex items-center gap-3 rounded-2xl border border-[var(--border-dark)] bg-white/5 p-3 hover:bg-white/10 transition-colors ${
+          <button
+            type="button"
+            onClick={() => setUserMenuOpen((o) => !o)}
+            className={`w-full text-left flex items-center gap-3 rounded-2xl border border-[var(--border-dark)] bg-white/5 p-3 hover:bg-white/10 transition-colors ${
               collapsed ? "justify-center p-2" : ""
             }`}
           >
@@ -431,7 +396,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </p>
               </div>
             )}
-          </Link>
+          </button>
         </div>
       </aside>
 
@@ -643,53 +608,96 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
 
-                {/* Role Switcher */}
-                <div
-                  role="group"
-                  aria-label="View mode switcher"
-                  className="inline-flex rounded-full bg-white/10 p-1 border border-[var(--border-dark)]"
-                >
+                {/* Header User Menu: View Switcher + Acting Person Picker */}
+                <div className="relative" ref={userMenuRef}>
                   <button
                     type="button"
-                    onClick={() => setViewMode("MANAGER")}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                      viewMode === "MANAGER"
-                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                        : "text-[var(--text-on-dark-muted)] hover:text-[var(--text-on-dark)]"
-                    }`}
+                    aria-haspopup="dialog"
+                    aria-expanded={userMenuOpen}
+                    aria-label="User role and account menu"
+                    onClick={() => setUserMenuOpen((o) => !o)}
+                    className="inline-flex items-center gap-2 rounded-full border border-[var(--border-dark)] bg-white/10 py-1 pl-1.5 pr-3 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-white/15 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Manager</span>
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[11px] font-bold text-[var(--accent-primary-text)]">
+                      {activeInitials}
+                    </span>
+                    <span className="hidden sm:inline max-w-[140px] truncate">
+                      {viewMode === "MANAGER"
+                        ? "Manager"
+                        : selectedEmployee?.name ?? "Employee"}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("EMPLOYEE")}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                      viewMode === "EMPLOYEE"
-                        ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                        : "text-[var(--text-on-dark-muted)] hover:text-[var(--text-on-dark)]"
-                    }`}
-                  >
-                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Employee</span>
-                  </button>
-                </div>
 
-                {viewMode === "EMPLOYEE" && employees.length > 0 && (
-                  <select
-                    aria-label="Acting employee account"
-                    value={selectedEmployeeId}
-                    onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                    className="max-w-[160px] rounded-full border border-[var(--border-dark)] bg-white/10 px-3 py-1.5 text-xs text-[var(--text-on-dark)] focus:border-[var(--accent-primary)]"
-                  >
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id} className="text-[var(--text-primary)]">
-                        {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
-                        {emp.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                  {userMenuOpen && (
+                    <div
+                      role="dialog"
+                      aria-label="Switch view mode and person"
+                      className="absolute right-0 mt-2 w-72 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-4 shadow-xl text-[var(--text-primary)] z-50 space-y-4"
+                    >
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                          View as
+                        </p>
+                        <div
+                          role="group"
+                          aria-label="View mode switcher"
+                          className="grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-page)] p-1 border border-[var(--border-subtle)]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setViewMode("MANAGER")}
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              viewMode === "MANAGER"
+                                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Manager</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setViewMode("EMPLOYEE")}
+                            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              viewMode === "EMPLOYEE"
+                                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                            }`}
+                          >
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Employee</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {viewMode === "EMPLOYEE" && employees.length > 0 && (
+                        <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
+                          <label
+                            htmlFor="header-acting-employee"
+                            className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                          >
+                            Acting person
+                          </label>
+                          <select
+                            id="header-acting-employee"
+                            aria-label="Acting employee account"
+                            value={selectedEmployeeId}
+                            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]"
+                          >
+                            {employees.map((emp) => (
+                              <option key={emp.id} value={emp.id}>
+                                {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
+                                {emp.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </header>
 

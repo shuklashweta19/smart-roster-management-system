@@ -15,6 +15,7 @@ import {
   User,
   X,
   ArrowRight,
+  History,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PillTabs } from "@/components/PillTabs";
@@ -36,6 +37,11 @@ import {
 import { resolveBrandProcessDayRequirement } from "@/lib/scheduler/calendar";
 import { DAY_NAMES } from "@/lib/types";
 import type { SchedulerBrandProcess, SchedulerHoliday } from "@/lib/scheduler/types";
+import {
+  classifyRosterConflicts,
+  COVERAGE_GAP_CONFLICT_TYPES,
+  RULE_WARNING_CONFLICT_TYPES,
+} from "@/lib/workforce";
 
 type RosterViewTab = "company" | "pod" | "brand" | "process" | "employee";
 
@@ -120,7 +126,6 @@ export default function RosterPage() {
   const [error, setError] = useState<string | null>(null);
   const [conflictsOnly, setConflictsOnly] = useState(false);
   const [showConflictsPanel, setShowConflictsPanel] = useState(false);
-  const [empCalMode, setEmpCalMode] = useState<"calendar" | "cards">("calendar");
   const [horizon, setHorizon] = useState<"month" | "week" | "day">("month");
   const [horizonIndex, setHorizonIndex] = useState(0);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
@@ -198,12 +203,24 @@ export default function RosterPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not build schedule.");
-      const issueCount = Number(json.totalConflicts ?? 0);
-      setSuccessNotice(
-        issueCount > 0
-          ? `Schedule ready. ${issueCount} item(s) need your attention.`
-          : "Schedule ready. All days are covered."
-      );
+      const generatedList: Array<{ conflictType: string }> = Array.isArray(json.conflicts)
+        ? json.conflicts
+        : [];
+      const classifiedGen = classifyRosterConflicts(generatedList);
+      const genGapCount = classifiedGen.coverageGaps.length;
+      const genRuleCount = classifiedGen.ruleIssues.length;
+      const genBackupCount = classifiedGen.backupWarnings.length;
+      if (genGapCount > 0 || genRuleCount > 0) {
+        setSuccessNotice(
+          `Schedule ready: ${genGapCount} gap(s), ${genRuleCount} rule issue(s), and ${genBackupCount} backup warning(s).`
+        );
+      } else if (genBackupCount > 0) {
+        setSuccessNotice(
+          `Schedule ready: 100% days covered (0 gaps), with ${genBackupCount} backup warning(s) on single-person processes.`
+        );
+      } else {
+        setSuccessNotice("Schedule ready. All required days are covered with backups.");
+      }
       await loadRoster(monthKey);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Generation failed.");
@@ -364,7 +381,11 @@ export default function RosterPage() {
   const empConflictIds = useMemo(() => {
     const ids = new Set<string>();
     for (const c of data?.roster?.conflicts ?? []) {
-      if (c.employeeId && (c.severity === "GAP" || c.severity === "AT_RISK")) {
+      if (
+        c.employeeId &&
+        (COVERAGE_GAP_CONFLICT_TYPES.has(c.conflictType) ||
+          RULE_WARNING_CONFLICT_TYPES.has(c.conflictType))
+      ) {
         ids.add(c.employeeId);
       }
     }
@@ -374,7 +395,11 @@ export default function RosterPage() {
   const bpConflictIds = useMemo(() => {
     const ids = new Set<string>();
     for (const c of data?.roster?.conflicts ?? []) {
-      if (c.brandProcessId && (c.severity === "GAP" || c.severity === "AT_RISK")) {
+      if (
+        c.brandProcessId &&
+        (COVERAGE_GAP_CONFLICT_TYPES.has(c.conflictType) ||
+          RULE_WARNING_CONFLICT_TYPES.has(c.conflictType))
+      ) {
         ids.add(c.brandProcessId);
       }
     }
@@ -450,9 +475,24 @@ export default function RosterPage() {
     const idx = Math.min(Math.max(0, horizonIndex), dates.length - 1);
     return [dates[idx]];
   }, [dates, horizon, horizonIndex]);
-  const conflicts = data?.roster?.conflicts ?? [];
-  const gapCount = conflicts.filter((c) => c.severity === "GAP").length;
-  const riskCount = conflicts.filter((c) => c.severity === "AT_RISK").length;
+  const conflicts = useMemo(() => data?.roster?.conflicts ?? [], [data?.roster?.conflicts]);
+  const classifiedConflicts = useMemo(
+    () => classifyRosterConflicts(conflicts),
+    [conflicts]
+  );
+  const gapCount = classifiedConflicts.coverageGaps.length;
+  const ruleIssueCount = classifiedConflicts.ruleIssues.length;
+  const backupWarningCount = classifiedConflicts.backupWarnings.length;
+  const riskCount = backupWarningCount;
+  const orderedPanelConflicts = useMemo(
+    () => [
+      ...classifiedConflicts.coverageGaps,
+      ...classifiedConflicts.ruleIssues,
+      ...classifiedConflicts.backupWarnings,
+      ...classifiedConflicts.preferenceNotes,
+    ],
+    [classifiedConflicts]
+  );
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const focusedEmployee =
@@ -570,8 +610,8 @@ export default function RosterPage() {
         />
       )}
 
-      {/* Compact Control Strip: Conflicts-Only Toggle + Secondary More Options */}
-      {data?.exists && (
+      {/* Compact Control Strip: hidden in Employee view so only the calendar shows */}
+      {data?.exists && (effectiveViewTab !== "employee" || viewMode === "MANAGER") && (
         <div className="surface-card p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -580,29 +620,61 @@ export default function RosterPage() {
                 label={isPublished ? "Published (Locked)" : "Draft"}
               />
 
-              <button
-                type="button"
-                aria-pressed={conflictsOnly}
-                onClick={() => {
-                  setConflictsOnly((v) => !v);
-                  setShowConflictsPanel((v) => !v);
-                }}
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${
-                  conflictsOnly
-                    ? "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]"
-                    : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
-                }`}
-              >
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                <span>Conflicts only</span>
-                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
-                  {gapCount + riskCount}
-                </span>
-              </button>
+              {effectiveViewTab !== "employee" && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={conflictsOnly}
+                    onClick={() => {
+                      setConflictsOnly((v) => !v);
+                      setShowConflictsPanel((v) => !v);
+                    }}
+                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+                      conflictsOnly
+                        ? "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]"
+                        : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                    }`}
+                  >
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <span>Gaps &amp; rules only</span>
+                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
+                      {gapCount + ruleIssueCount}
+                    </span>
+                  </button>
+
+                  {riskCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowConflictsPanel((v) => !v)}
+                      className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-3.5 py-1.5 text-[13px] font-semibold text-[var(--status-risk-text)] hover:opacity-90"
+                    >
+                      <span>Backup warnings</span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
+                        {riskCount}
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+
+              {effectiveViewTab === "employee" && viewMode === "MANAGER" && (
+                <select
+                  aria-label="Choose team member"
+                  value={focusedEmployee?.id ?? ""}
+                  onChange={(e) => setEmployeeFilter(e.target.value)}
+                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                >
+                  {(data.employees ?? []).map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <RosterKeyPopover />
+              {effectiveViewTab !== "employee" && <RosterKeyPopover />}
             </div>
           </div>
 
@@ -640,6 +712,14 @@ export default function RosterPage() {
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 Check rules again
               </button>
+
+              <Link
+                href="/history"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+              >
+                <History className="h-4 w-4" aria-hidden="true" />
+                History and undo
+              </Link>
 
               {effectiveViewTab !== "employee" && (
                 <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1">
@@ -792,161 +872,38 @@ export default function RosterPage() {
         </div>
       ) : (
         <>
-          {/* EMPLOYEE SINGLE-PERSON DETAIL VIEW */}
+          {/* EMPLOYEE SINGLE-PERSON DETAIL VIEW: show only the calendar */}
           {effectiveViewTab === "employee" && focusedEmployee && (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-bold text-zinc-900">
-                      {focusedEmployee.name}
-                    </h2>
-                    <p className="text-xs text-zinc-500">
-                      {focusedEmployee.pod?.name ?? "No Pod"} · Daily limit:{" "}
-                      {focusedEmployee.dailyWorkloadLimit} units
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1 mr-2">
-                      <button
-                        type="button"
-                        onClick={() => setEmpCalMode("calendar")}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                          empCalMode === "calendar"
-                            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                            : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        Calendar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEmpCalMode("cards")}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                          empCalMode === "cards"
-                            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                            : "text-[var(--text-muted)]"
-                        }`}
-                      >
-                        Day Editor
-                      </button>
-                    </div>
-                    {(["W", "WO", "L", "H", "CO"] as DayStatusCode[]).map((code) => {
-                      const cnt = dates.filter(
-                        (d) =>
-                          dayStatusMap.get(`${focusedEmployee.id}::${d}`)
-                            ?.statusCode === code
-                      ).length;
-                      return (
-                        <span key={code} className="inline-flex items-center gap-1">
-                          <RosterStatusPill code={code} />
-                          <span className="font-bold text-zinc-700">{cnt}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-
-              {empCalMode === "calendar" ? (
-                <EmployeeCalendar
-                  monthKey={monthKey}
-                  onMonthChange={setMonthKey}
-                  title={`${focusedEmployee.name} — Monthly Schedule`}
-                  days={dates.map((d) => {
-                    const st = dayStatusMap.get(`${focusedEmployee.id}::${d}`);
-                    const bpIds =
-                      assignmentsByEmpDate.get(`${focusedEmployee.id}::${d}`) ?? [];
-                    const brandsForDay = bpIds
-                      .map((id) => allBrandProcesses.find((x) => x.id === id))
-                      .filter(Boolean)
-                      .map((bp) => ({
-                        brandName: bp!.brandName,
-                        processCode: bp!.processCode,
-                      }));
-                    const workloadPts = bpIds.reduce((sum, id) => {
-                      const bp = allBrandProcesses.find((x) => x.id === id);
-                      return sum + (bp?.workloadWeight ?? 1);
-                    }, 0);
-                    return {
-                      date: d,
-                      rosterStatus: st?.statusCode ?? null,
-                      brands: brandsForDay,
-                      workloadPoints: workloadPts,
-                      dailyWorkloadLimit: focusedEmployee.dailyWorkloadLimit,
-                      holidayName: holidayMap.get(d)?.name ?? null,
-                      notes: st?.notes ?? null,
-                    };
-                  })}
-                />
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {dates.map((d) => {
-                  const st = dayStatusMap.get(`${focusedEmployee.id}::${d}`);
-                  const code = st?.statusCode ?? "W";
-                  const bpIds =
-                    assignmentsByEmpDate.get(`${focusedEmployee.id}::${d}`) ?? [];
-                  const dayConflicts =
-                    conflictsByEmpDate.get(`${focusedEmployee.id}::${d}`) ?? [];
-                  const dow = DAY_NAMES[new Date(`${d}T00:00:00.000Z`).getUTCDay()];
-                  const hol = holidayMap.get(d);
-
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() =>
-                        setEditingCell({ employee: focusedEmployee, dateStr: d })
-                      }
-                      className={`text-left rounded-xl border bg-white p-3.5 transition-shadow hover:shadow-sm ${
-                        dayConflicts.some((c) => c.severity === "GAP")
-                          ? "border-red-400 ring-1 ring-red-200"
-                          : "border-slate-200"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-zinc-800">
-                          {d.slice(5)} ({dow})
-                        </span>
-                        <RosterStatusPill
-                          code={code}
-                          hasManualEdit={Boolean(st?.isManualOverride)}
-                        />
-                      </div>
-                      {hol && (
-                        <p className="mt-1 text-xs font-medium text-sky-700">
-                          Holiday: {hol.name}
-                        </p>
-                      )}
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {bpIds.map((bpId) => {
-                          const bp = allBrandProcesses.find((x) => x.id === bpId);
-                          return (
-                            <span
-                              key={bpId}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700"
-                            >
-                              {bp?.brandName.split(" ")[0]} · {bp?.processCode}
-                            </span>
-                          );
-                        })}
-                        {bpIds.length === 0 && code === "W" && (
-                          <span className="text-xs text-slate-400">
-                            Standby / no brand slot
-                          </span>
-                        )}
-                      </div>
-                      {dayConflicts.length > 0 && (
-                        <p className="mt-2 text-xs font-medium text-red-700">
-                          ⚠ {dayConflicts[0].title}
-                        </p>
-                      )}
-                    </button>
-                  );
-                })}
-                </div>
-              )}
-            </div>
+            <EmployeeCalendar
+              monthKey={monthKey}
+              onMonthChange={setMonthKey}
+              title={`${focusedEmployee.name} — Monthly Schedule`}
+              days={dates.map((d) => {
+                const st = dayStatusMap.get(`${focusedEmployee.id}::${d}`);
+                const bpIds =
+                  assignmentsByEmpDate.get(`${focusedEmployee.id}::${d}`) ?? [];
+                const brandsForDay = bpIds
+                  .map((id) => allBrandProcesses.find((x) => x.id === id))
+                  .filter(Boolean)
+                  .map((bp) => ({
+                    brandName: bp!.brandName,
+                    processCode: bp!.processCode,
+                  }));
+                const workloadPts = bpIds.reduce((sum, id) => {
+                  const bp = allBrandProcesses.find((x) => x.id === id);
+                  return sum + (bp?.workloadWeight ?? 1);
+                }, 0);
+                return {
+                  date: d,
+                  rosterStatus: st?.statusCode ?? null,
+                  brands: brandsForDay,
+                  workloadPoints: workloadPts,
+                  dailyWorkloadLimit: focusedEmployee.dailyWorkloadLimit,
+                  holidayName: holidayMap.get(d)?.name ?? null,
+                  notes: st?.notes ?? null,
+                };
+              })}
+            />
           )}
 
           {/* COMPANY & POD VIEWS + BRAND/PROCESS MATRIX WITH OPTIONAL SIDE PANEL */}
@@ -1018,7 +975,7 @@ export default function RosterPage() {
                                   {emp.name}
                                 </div>
                                 <div className="text-xs font-normal text-[var(--text-muted)]">
-                                  {emp.pod?.name ?? "No Pod"} · Max {emp.dailyWorkloadLimit}u
+                                  {emp.pod?.name ?? "No Pod"} · {emp.dailyWorkloadLimit} units max
                                 </div>
                               </th>
                               {visibleDates.map((d) => {
@@ -1031,7 +988,26 @@ export default function RosterPage() {
                                   assignmentsByEmpDate.get(`${emp.id}::${d}`) ?? [];
                                 const cellConflicts =
                                   conflictsByEmpDate.get(`${emp.id}::${d}`) ?? [];
-                                const hasGap = cellConflicts.some((c) => c.severity === "GAP");
+                                const hasGap = cellConflicts.some(
+                                  (c) =>
+                                    c.conflictType === "NO_ONE_AVAILABLE" ||
+                                    c.conflictType === "UNDERSTAFFED"
+                                );
+                                const hasRuleIssue =
+                                  !hasGap &&
+                                  cellConflicts.some(
+                                    (c) =>
+                                      c.conflictType === "WEEKLY_OFF_VIOLATION" ||
+                                      c.conflictType === "EXCESS_WORKLOAD" ||
+                                      c.conflictType === "LEAVE_CLASH"
+                                  );
+                                const dayWorkloadUnits =
+                                  code === "W"
+                                    ? bpIds.reduce((sum, id) => {
+                                        const bp = allBrandProcesses.find((x) => x.id === id);
+                                        return sum + (bp?.workloadWeight ?? 1);
+                                      }, 0)
+                                    : 0;
                                 const bpNames = bpIds
                                   .map((id) => {
                                     const found = allBrandProcesses.find((x) => x.id === id);
@@ -1041,12 +1017,19 @@ export default function RosterPage() {
                                   })
                                   .filter(Boolean)
                                   .join(", ");
-                                const plainTooltip =
+                                const workloadText =
                                   code === "W"
-                                    ? `${ROSTER_STATUS_META.W.label}${
-                                        bpNames ? ` — ${bpNames}` : " (standby)"
-                                      }`
-                                    : `${ROSTER_STATUS_META[code].label} — ${ROSTER_STATUS_META[code].description}`;
+                                    ? ` · Workload: ${dayWorkloadUnits} of ${emp.dailyWorkloadLimit} units`
+                                    : "";
+                                const plainTooltip = hasGap
+                                  ? `Gap: ${cellConflicts[0]?.explanation ?? "Nobody covers a process on this day"}${workloadText}`
+                                  : hasRuleIssue
+                                    ? `Rule issue: ${cellConflicts[0]?.explanation ?? "Rule warning on this day"}${workloadText}`
+                                    : code === "W"
+                                      ? `${ROSTER_STATUS_META.W.label}${
+                                          bpNames ? ` — ${bpNames}` : " (standby)"
+                                        }${workloadText}`
+                                      : `${ROSTER_STATUS_META[code].label} — ${ROSTER_STATUS_META[code].description}`;
 
                                 return (
                                   <td
@@ -1065,23 +1048,16 @@ export default function RosterPage() {
                                         setEditingCell({ employee: emp, dateStr: d })
                                       }
                                       title={`${emp.name} on ${d}: ${plainTooltip}`}
-                                      className={`inline-flex flex-col items-center justify-center rounded-xl p-1 transition-transform hover:scale-105 ${
-                                        hasGap ? "ring-2 ring-[var(--status-gap)]" : ""
-                                      }`}
+                                      className="inline-flex items-center justify-center rounded-xl p-0.5 transition-transform hover:scale-105"
                                     >
                                       <RosterStatusPill
                                         code={code}
-                                        compact={horizon !== "day"}
+                                        variant="grid"
+                                        hasGap={hasGap}
+                                        hasRuleIssue={hasRuleIssue}
                                         hasManualEdit={Boolean(st?.isManualOverride)}
                                         tooltip={plainTooltip}
                                       />
-                                      {code === "W" && bpIds.length > 0 && (
-                                        <span className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
-                                          {horizon === "day"
-                                            ? bpNames || `${bpIds.length} brand(s)`
-                                            : `${bpIds.length}p`}
-                                        </span>
-                                      )}
                                     </button>
                                   </td>
                                 );
@@ -1248,10 +1224,10 @@ export default function RosterPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <h2 className="text-base font-medium text-[var(--text-on-dark)]">
-                        Gap details
+                        Coverage &amp; warnings
                       </h2>
                       <p className="text-xs text-[var(--text-on-dark-muted)]">
-                        {conflicts.length} item(s) for {monthKey}
+                        {gapCount} gap(s) · {ruleIssueCount} rule issue(s) · {backupWarningCount} backup warning(s)
                       </p>
                     </div>
                     <button
@@ -1265,12 +1241,12 @@ export default function RosterPage() {
                   </div>
 
                   <div className="panel-slate p-3.5 space-y-2 max-h-[58vh] overflow-y-auto">
-                    {conflicts.length === 0 ? (
+                    {orderedPanelConflicts.length === 0 ? (
                       <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs font-medium text-[var(--status-covered)]">
                         Everything looks healthy for {monthKey}.
                       </p>
                     ) : (
-                      conflicts.slice(0, 25).map((c, idx) => (
+                      orderedPanelConflicts.slice(0, 25).map((c, idx) => (
                         <div
                           key={`${c.date}-${c.conflictType}-${idx}`}
                           className="rounded-2xl bg-[var(--bg-card-solid)] p-3 space-y-1.5 text-xs"
@@ -1278,22 +1254,30 @@ export default function RosterPage() {
                           <div className="flex items-center justify-between gap-2">
                             <StatusBadge
                               status={
-                                c.severity === "GAP"
+                                c.conflictType === "NO_ONE_AVAILABLE" ||
+                                c.conflictType === "UNDERSTAFFED"
                                   ? "gap"
-                                  : c.severity === "AT_RISK"
+                                  : c.severity === "GAP" || c.severity === "AT_RISK"
                                     ? "at_risk"
                                     : "info"
                               }
                               label={
-                                c.severity === "GAP"
-                                  ? "Nobody covering"
-                                  : c.severity === "AT_RISK"
-                                    ? "At risk"
-                                    : "Note"
+                                c.conflictType === "NO_ONE_AVAILABLE" ||
+                                c.conflictType === "UNDERSTAFFED"
+                                  ? "Gap"
+                                  : c.severity === "GAP"
+                                    ? "Rule issue"
+                                    : c.conflictType === "NO_BACKUP_RISK"
+                                      ? "Backup warning"
+                                      : c.severity === "AT_RISK"
+                                        ? "At risk"
+                                        : "Note"
                               }
                             />
                             <span className="font-semibold text-[var(--text-muted)]">
-                              {c.date.slice(0, 10)}
+                              {c.conflictType === "NO_BACKUP_RISK"
+                                ? "Standing risk"
+                                : c.date.slice(0, 10)}
                             </span>
                           </div>
                           <p className="text-[var(--text-main)] leading-relaxed">

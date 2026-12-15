@@ -36,9 +36,36 @@ export async function GET(req: Request) {
         : Promise.resolve([]),
       prisma.brand.findMany({
         where: {
-          OR: [
-            { name: { contains: q, mode: "insensitive" } },
-            { websiteUrl: { contains: q, mode: "insensitive" } },
+          AND: [
+            {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { websiteUrl: { contains: q, mode: "insensitive" } },
+              ],
+            },
+            ...(role === "Employee" && employeeId
+              ? [
+                  {
+                    OR: [
+                      {
+                        brandProcesses: {
+                          some: {
+                            isActive: true,
+                            assignments: { some: { employeeId } },
+                          },
+                        },
+                      },
+                      {
+                        tasks: {
+                          some: {
+                            assignments: { some: { employeeId } },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ]
+              : []),
           ],
         },
         take: 6,

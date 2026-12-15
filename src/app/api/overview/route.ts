@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { formatDateISO } from "@/lib/validators";
-import { computeBrandWorkStatus, computeEmployeeBandwidth } from "@/lib/workforce";
+import {
+  classifyRosterConflicts,
+  computeBrandWorkStatus,
+  computeEmployeeBandwidth,
+  computeMonthlyAttendanceCounts,
+  isTaskOverdue,
+} from "@/lib/workforce";
 
 export async function GET(req: Request) {
   try {
@@ -36,7 +42,7 @@ export async function GET(req: Request) {
       prisma.leaveRequest.count({ where: { status: "PENDING" } }),
       prisma.publicHoliday.count(),
       prisma.brandProcess.findMany({
-        where: { isActive: true },
+        where: { isActive: true, brand: { isActive: true } },
         include: {
           brand: { select: { id: true, name: true } },
           process: { select: { code: true } },
@@ -46,11 +52,15 @@ export async function GET(req: Request) {
       requestedMonth
         ? prisma.rosterMonth.findUnique({
             where: { monthKey: requestedMonth },
-            include: { conflicts: { where: { severity: "GAP" } } },
+            include: {
+              conflicts: true,
+            },
           })
         : prisma.rosterMonth.findFirst({
             orderBy: { monthKey: "desc" },
-            include: { conflicts: { where: { severity: "GAP" } } },
+            include: {
+              conflicts: true,
+            },
           }),
       prisma.employee.findMany({
         orderBy: [{ employeeCode: "asc" }, { name: "asc" }],
@@ -177,20 +187,36 @@ export async function GET(req: Request) {
       }
     }
 
-    const todayGapsCount = rosterSummary
-      ? rosterSummary.conflicts.filter((c) => formatDateISO(c.date) === todayIso).length
-      : 0;
-    const monthGapsCount = rosterSummary ? rosterSummary.conflicts.length : 0;
+    const classified = classifyRosterConflicts(rosterSummary?.conflicts ?? []);
+    const datedCoverageGaps = [...classified.coverageGaps].sort((a, b) =>
+      formatDateISO(a.date).localeCompare(formatDateISO(b.date))
+    );
+    const ruleWarnings = [...classified.ruleIssues].sort((a, b) =>
+      formatDateISO(a.date).localeCompare(formatDateISO(b.date))
+    );
+    const backupWarningsCount = classified.backupWarnings.length;
+    const preferenceNotesCount = classified.preferenceNotes.length;
+
+    const todayGapsCount = datedCoverageGaps.filter(
+      (c) => formatDateISO(c.date) === todayIso
+    ).length;
+    const monthGapsCount = datedCoverageGaps.length;
+    const ruleIssuesCount = ruleWarnings.length;
     const totalActiveProcesses = Math.max(1, brandProcesses.length);
     const assignedProcessesCount = brandProcesses.filter((bp) =>
       bp.assignments.some((a) => a.assignmentType === "PRIMARY")
     ).length;
+
+    const rosterDaysInMonth = rosterSummary
+      ? new Date(Date.UTC(rosterSummary.year, rosterSummary.month, 0)).getUTCDate()
+      : 30;
+    const totalMonthlySlots = Math.max(1, rosterDaysInMonth * totalActiveProcesses);
     const coveragePercent = rosterSummary
       ? Math.max(
           0,
           Math.min(
             100,
-            Math.round(((totalActiveProcesses - todayGapsCount) / totalActiveProcesses) * 100)
+            Math.round(((totalMonthlySlots - monthGapsCount) / totalMonthlySlots) * 100)
           )
         )
       : Math.round((assignedProcessesCount / totalActiveProcesses) * 100);
@@ -249,9 +275,6 @@ export async function GET(req: Request) {
     }
 
     // Task stats
-    const isTaskOverdue = (t: { deadline: Date | null; status: string }) =>
-      Boolean(t.deadline && t.status !== "COMPLETED" && formatDateISO(t.deadline) < todayIso);
-
     const taskCounts = {
       total: tasksFull.length,
       ongoing: tasksFull.filter(
@@ -261,7 +284,7 @@ export async function GET(req: Request) {
           t.status === "UNDER_REVIEW"
       ).length,
       pending: tasksFull.filter((t) => t.status === "NOT_STARTED").length,
-      overdue: tasksFull.filter(isTaskOverdue).length,
+      overdue: tasksFull.filter((t) => isTaskOverdue(t, todayIso)).length,
       urgent: tasksFull.filter((t) => t.priority === "URGENT" && t.status !== "COMPLETED")
         .length,
       completed: tasksFull.filter((t) => t.status === "COMPLETED").length,
@@ -318,26 +341,34 @@ export async function GET(req: Request) {
       taskCounts,
       statusColumns: {
         needsAttention: [
-          ...tasksFull
-            .filter((t) => (t.priority === "URGENT" || t.status === "BLOCKED") && t.status !== "COMPLETED")
-            .slice(0, 3)
-            .map((t) => ({
-              id: t.id,
-              kind: "task" as const,
-              title: t.title,
-              subtitle: `${t.brand?.name ?? "Operations"} · ${t.assignments.map((a) => a.employee.name).join(", ") || "Unassigned"}`,
-              href: `/tasks?taskId=${t.id}`,
-              tag: t.status === "BLOCKED" ? "Blocked" : "Urgent",
-            })),
-          ...(rosterSummary?.conflicts ?? []).slice(0, 3).map((c, idx) => ({
+          ...datedCoverageGaps.slice(0, 4).map((c, idx) => ({
             id: `gap-${idx}`,
             kind: "gap" as const,
             title: c.title,
             subtitle: `${formatDateISO(c.date)} · ${c.explanation}`,
             href: "/conflicts",
-            tag: "Schedule gap",
+            tag: "Gap",
           })),
-        ].slice(0, 4),
+          ...Array.from(brandsMissingBackup)
+            .sort()
+            .slice(0, 4)
+            .map((brandName) => ({
+              id: `nobackup-${brandName}`,
+              kind: "risk" as const,
+              title: `${brandName}: no backup person`,
+              subtitle: "Every required day relies on one person — assign a backup.",
+              href: "/brands?risk=1",
+              tag: "No backup person",
+            })),
+          ...ruleWarnings.slice(0, 3).map((c, idx) => ({
+            id: `rule-${idx}`,
+            kind: "rule" as const,
+            title: c.title,
+            subtitle: `${formatDateISO(c.date)} · ${c.explanation}`,
+            href: "/conflicts",
+            tag: "Rule issue",
+          })),
+        ],
         inProgress: tasksFull
           .filter((t) => t.status === "IN_PROGRESS" || t.status === "UNDER_REVIEW")
           .slice(0, 4)
@@ -387,7 +418,7 @@ export async function GET(req: Request) {
             assignees: t.assignments.map((a) => a.employee.name),
           })),
         overdueTasks: tasksFull
-          .filter(isTaskOverdue)
+          .filter((t) => isTaskOverdue(t, todayIso))
           .slice(0, 5)
           .map((t) => ({
             id: t.id,
@@ -482,39 +513,34 @@ export async function GET(req: Request) {
         upcomingHolidays.map((h) => [formatDateISO(h.date), h.name])
       );
 
-      // Build month attendance calendar & counts cleanly separated from roster W
-      const monthDaysCount = monthEnd.getUTCDate();
+      // Build month attendance calendar & counts using shared helper
+      const monthlyAtt = computeMonthlyAttendanceCounts({
+        monthKey: monthPrefix,
+        records: monthAttendance,
+        approvedLeaves: monthLeaves,
+      });
       const monthAttendanceByDate = new Map(
         monthAttendance.map((a) => [formatDateISO(a.date), a.status])
       );
-      const leaveDaysSet = new Set<string>();
-      for (let d = 1; d <= monthDaysCount; d++) {
-        const iso = `${monthPrefix}-${String(d).padStart(2, "0")}`;
-        if (
-          monthLeaves.some(
-            (l) => iso >= formatDateISO(l.startDate) && iso <= formatDateISO(l.endDate)
-          )
-        ) {
-          leaveDaysSet.add(iso);
-        }
-      }
+      const leaveDaysSet = new Set(monthlyAtt.leaveDates);
 
-      const attendanceCalendarDays = Array.from({ length: monthDaysCount }, (_, i) => {
-        const iso = `${monthPrefix}-${String(i + 1).padStart(2, "0")}`;
-        return {
-          date: iso,
-          rosterStatus: leaveDaysSet.has(iso) ? ("L" as const) : null,
-          attendanceStatus: monthAttendanceByDate.get(iso) ?? null,
-        };
-      });
+      const attendanceCalendarDays = Array.from(
+        { length: monthlyAtt.daysInMonth },
+        (_, i) => {
+          const iso = `${monthPrefix}-${String(i + 1).padStart(2, "0")}`;
+          return {
+            date: iso,
+            rosterStatus: leaveDaysSet.has(iso) ? ("L" as const) : null,
+            attendanceStatus: monthAttendanceByDate.get(iso) ?? null,
+          };
+        }
+      );
 
       const monthlyAttendanceSummary = {
         monthKey: monthPrefix,
-        presentCount: monthAttendance.filter(
-          (a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY"
-        ).length,
-        absentCount: monthAttendance.filter((a) => a.status === "ABSENT").length,
-        leaveCount: leaveDaysSet.size,
+        presentCount: monthlyAtt.presentCount,
+        absentCount: monthlyAtt.absentCount,
+        leaveCount: monthlyAtt.leaveCount,
         days: attendanceCalendarDays,
       };
 
@@ -558,7 +584,7 @@ export async function GET(req: Request) {
               t.status !== "COMPLETED" &&
               formatDateISO(t.deadline) === todayIso
           ),
-          overdue: empTasks.filter(isTaskOverdue),
+          overdue: empTasks.filter((t) => isTaskOverdue(t, todayIso)),
           inProgress: empTasks.filter(
             (t) =>
               t.status === "IN_PROGRESS" ||
@@ -611,6 +637,9 @@ export async function GET(req: Request) {
       rosterStatus: rosterSummary?.status ?? null,
       todayGapsCount,
       monthGapsCount,
+      ruleIssuesCount,
+      backupWarningsCount,
+      preferenceNotesCount,
       employeeSummary,
       managerAnalytics,
       employeeDashboard,

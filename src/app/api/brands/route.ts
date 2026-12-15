@@ -1,60 +1,101 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
-import { computeBrandWorkStatus } from "@/lib/workforce";
+import { computeBrandWorkStatus, filterBrandsForViewer } from "@/lib/workforce";
 import { AssignmentType, BrandWorkStatus, CalendarType, TaskPriority } from "@prisma/client";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
-    const brands = await prisma.brand.findMany({
-      orderBy: [{ pod: { name: "asc" } }, { name: "asc" }],
-      include: {
-        pod: { select: { id: true, name: true } },
-        tasks: {
-          orderBy: [{ priority: "asc" }, { deadline: "asc" }],
-          select: {
-            id: true,
-            title: true,
-            priority: true,
-            status: true,
-            deadline: true,
-            estimatedMinutes: true,
-            actualMinutes: true,
-            assignments: {
-              select: {
-                employee: { select: { id: true, name: true, employeeCode: true } },
+    const { searchParams } = new URL(req.url);
+    const viewerRole = searchParams.get("viewerRole") ?? "Manager";
+    const viewerEmployeeId =
+      searchParams.get("viewerEmployeeId") ?? searchParams.get("employeeId");
+
+    if (viewerRole === "Employee" && !viewerEmployeeId) {
+      return jsonError("viewerEmployeeId is required in Employee view.", 403);
+    }
+
+    const [brands, rosterCoverRows] = await Promise.all([
+      prisma.brand.findMany({
+        orderBy: [{ pod: { name: "asc" } }, { name: "asc" }],
+        include: {
+          pod: { select: { id: true, name: true } },
+          tasks: {
+            orderBy: [{ priority: "asc" }, { deadline: "asc" }],
+            select: {
+              id: true,
+              title: true,
+              priority: true,
+              status: true,
+              deadline: true,
+              estimatedMinutes: true,
+              actualMinutes: true,
+              assignments: {
+                select: {
+                  employeeId: true,
+                  employee: { select: { id: true, name: true, employeeCode: true } },
+                },
               },
             },
           },
-        },
-        brandProcesses: {
-          orderBy: { process: { code: "asc" } },
-          include: {
-            process: true,
-            overrides: { orderBy: { date: "asc" } },
-            assignments: {
-              orderBy: [{ assignmentType: "asc" }, { priority: "asc" }],
-              include: {
-                employee: {
-                  select: {
-                    id: true,
-                    employeeCode: true,
-                    name: true,
-                    email: true,
-                    podId: true,
-                    isActive: true,
-                    dailyWorkloadLimit: true,
-                    skills: { select: { processId: true, proficiency: true } },
+          brandProcesses: {
+            orderBy: { process: { code: "asc" } },
+            include: {
+              process: true,
+              overrides: { orderBy: { date: "asc" } },
+              assignments: {
+                orderBy: [{ assignmentType: "asc" }, { priority: "asc" }],
+                include: {
+                  employee: {
+                    select: {
+                      id: true,
+                      employeeCode: true,
+                      name: true,
+                      email: true,
+                      podId: true,
+                      isActive: true,
+                      dailyWorkloadLimit: true,
+                      skills: { select: { processId: true, proficiency: true } },
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
+      }),
+      viewerRole === "Employee" && viewerEmployeeId
+        ? prisma.rosterBrandAssignment.findMany({
+            where: { employeeId: viewerEmployeeId },
+            select: {
+              employeeId: true,
+              brandProcess: { select: { brandId: true } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const rosterBrandEmployees = new Map<string, string[]>();
+    for (const row of rosterCoverRows) {
+      const bId = row.brandProcess.brandId;
+      const list = rosterBrandEmployees.get(bId) ?? [];
+      if (!list.includes(row.employeeId)) list.push(row.employeeId);
+      rosterBrandEmployees.set(bId, list);
+    }
+
+    const withRoster = brands.map((b) => ({
+      ...b,
+      rosterEmployeeIds: rosterBrandEmployees.get(b.id) ?? [],
+    }));
+
+    const scopedBrands = filterBrandsForViewer({
+      brands: withRoster,
+      viewerRole,
+      viewerEmployeeId,
     });
 
-    const enriched = brands.map((brand) => {
+    const enriched = scopedBrands.map(({ rosterEmployeeIds: _ignored, ...brand }) => {
+      void _ignored;
       const computedStatus = computeBrandWorkStatus({
         isActive: brand.isActive,
         manualStatus: brand.manualStatus,

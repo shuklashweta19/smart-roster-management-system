@@ -725,6 +725,18 @@ async function main() {
     },
   });
 
+  // 1b. Pending leave for GlowSkin Botanics owner on a working day in 2026-12 for Preview impact
+  await prisma.leaveRequest.create({
+    data: {
+      employeeId: employees[1].id, // Ananya Iyer
+      startDate: utcDate("2026-12-19"),
+      endDate: utcDate("2026-12-19"),
+      leaveType: LeaveType.PLANNED,
+      status: LeaveStatus.PENDING,
+      reason: "Personal appointment (GlowSkin Botanics working day — preview impact)",
+    },
+  });
+
   // 2. Approved leave where backup IS available: Rohan (VelvetDew, backups Meera & Aarav)
   await prisma.leaveRequest.create({
     data: {

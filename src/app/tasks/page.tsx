@@ -23,6 +23,8 @@ import { PillTabs } from "@/components/PillTabs";
 import { TaskDurationChart } from "@/components/TaskDurationChart";
 import {
   formatMinutesAsHours,
+  getTaskOverdueDays,
+  isTaskOverdue,
   PRIORITY_HUMAN_LABELS,
 } from "@/lib/workforce";
 
@@ -133,7 +135,10 @@ export default function TasksPage() {
   );
 
   const [search, setSearch] = useState("");
-  const [quickTab, setQuickTab] = useState<"ALL" | "URGENT" | "IN_PROGRESS" | "DONE">("ALL");
+  const [quickTab, setQuickTab] = useState<
+    "ALL" | "OVERDUE" | "URGENT" | "IN_PROGRESS" | "DONE"
+  >("ALL");
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const [expandedTaskId, setExpandedTaskId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [urgentSeenThisSession, setUrgentSeenThisSession] = useState(false);
@@ -339,9 +344,15 @@ export default function TasksPage() {
     }
   };
 
+  const overdueTasksCount = useMemo(
+    () => tasks.filter((t) => isTaskOverdue(t, todayIso)).length,
+    [tasks, todayIso]
+  );
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = tasks.filter((t) => {
+      if (quickTab === "OVERDUE" && !isTaskOverdue(t, todayIso)) return false;
       if (quickTab === "URGENT" && t.priority !== "URGENT") return false;
       if (quickTab === "IN_PROGRESS" && t.status !== "IN_PROGRESS") return false;
       if (quickTab === "DONE" && t.status !== "COMPLETED") return false;
@@ -359,11 +370,14 @@ export default function TasksPage() {
     });
 
     return list.sort((a, b) => {
+      const aOver = isTaskOverdue(a, todayIso) ? 0 : 1;
+      const bOver = isTaskOverdue(b, todayIso) ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
       const diff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
       if (diff !== 0) return diff;
       return (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999");
     });
-  }, [tasks, search, quickTab]);
+  }, [tasks, search, quickTab, todayIso]);
 
   const unstartedUrgent =
     viewMode === "EMPLOYEE" && !urgentSeenThisSession
@@ -468,6 +482,13 @@ export default function TasksPage() {
             description: "All assigned tasks sorted by priority and due date.",
           },
           {
+            id: "OVERDUE",
+            label: "Overdue",
+            count: overdueTasksCount,
+            icon: AlertTriangle,
+            description: "Tasks past their due date that still need an update.",
+          },
+          {
             id: "URGENT",
             label: "Urgent",
             count: tasks.filter((t) => t.priority === "URGENT").length,
@@ -535,11 +556,22 @@ export default function TasksPage() {
         <div className="surface-card divide-y divide-[var(--border-subtle)] overflow-hidden">
           {filteredTasks.map((task) => {
             const isExpanded = expandedTaskId === task.id;
+            const overdue = isTaskOverdue(task, todayIso);
+            const overdueDays = overdue
+              ? getTaskOverdueDays(task.deadline, todayIso)
+              : 0;
             const ownerText =
               task.assignments.map((a) => a.employee.name).join(", ") || "Unassigned";
 
             return (
-              <div key={task.id} className="bg-[var(--bg-card-solid)]">
+              <div
+                key={task.id}
+                className={
+                  overdue
+                    ? "bg-[var(--status-gap-bg)]/20 border-l-4 border-l-[var(--status-gap)]"
+                    : "bg-[var(--bg-card-solid)]"
+                }
+              >
                 {/* Summary Row */}
                 <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:px-6">
                   <div className="min-w-0 flex-1 space-y-1">
@@ -558,6 +590,12 @@ export default function TasksPage() {
                       >
                         {STATUS_BADGE[task.status].label}
                       </span>
+                      {overdue && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] px-2.5 py-0.5 text-[12px] font-bold text-[var(--status-gap-text)]">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          Overdue{overdueDays > 0 ? ` · ${overdueDays}d late` : ""}
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-[15px] font-semibold text-[var(--text-primary)]">
@@ -567,7 +605,19 @@ export default function TasksPage() {
                       Owner: <strong className="text-[var(--text-primary)]">{ownerText}</strong>
                       {task.brand ? ` · ${task.brand.name}` : ""}
                       {" · "}
-                      {task.deadline ? `Due ${task.deadline.slice(0, 10)}` : "No due date"}
+                      {task.deadline ? (
+                        <span
+                          className={
+                            overdue ? "font-semibold text-[var(--status-gap-text)]" : ""
+                          }
+                        >
+                          {overdue
+                            ? `Overdue · Due ${task.deadline.slice(0, 10)}`
+                            : `Due ${task.deadline.slice(0, 10)}`}
+                        </span>
+                      ) : (
+                        "No due date"
+                      )}
                     </p>
                   </div>
 
@@ -578,10 +628,12 @@ export default function TasksPage() {
                     className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-bold transition-colors ${
                       isExpanded
                         ? "bg-[var(--bg-dark)] text-[var(--text-on-dark)]"
-                        : "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] hover:opacity-90"
+                        : overdue
+                          ? "bg-[var(--status-gap)] text-white hover:opacity-90"
+                          : "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] hover:opacity-90"
                     }`}
                   >
-                    <span>Start / Update</span>
+                    <span>{overdue ? "Update progress" : "Start / Update"}</span>
                     {isExpanded ? (
                       <ChevronUp className="h-4 w-4" />
                     ) : (

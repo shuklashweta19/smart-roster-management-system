@@ -11,12 +11,23 @@ import {
   UserCheck,
   BookOpen,
   PlayCircle,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
 
+type GuideGroupName =
+  | "Schedule"
+  | "Coverage"
+  | "Leave"
+  | "People and Brands"
+  | "Employee tasks"
+  | "Undo";
+
 interface TaskGuide {
   id: string;
+  group: GuideGroupName;
   anchor: string;
   title: string;
   steps: string[];
@@ -24,13 +35,41 @@ interface TaskGuide {
   cta: string;
 }
 
+const GUIDE_GROUPS: Array<{ name: GuideGroupName; summary: string }> = [
+  {
+    name: "Schedule",
+    summary: "Build monthly rosters, inspect views, edit shifts and publish.",
+  },
+  {
+    name: "Coverage",
+    summary: "Fix open gaps, handle surprise absences, mark sick days and protect thin brands.",
+  },
+  {
+    name: "Leave",
+    summary: "Preview coverage impact before approving time-off requests.",
+  },
+  {
+    name: "People and Brands",
+    summary: "Add team members or brands, configure calendars, check load and give feedback.",
+  },
+  {
+    name: "Employee tasks",
+    summary: "Assign tasks from Team, log progress and record daily attendance check-ins.",
+  },
+  {
+    name: "Undo",
+    summary: "Review schedule edits and revert changes safely.",
+  },
+];
+
 const WHAT_TO_DO: TaskGuide[] = [
   {
     id: "build-schedule",
+    group: "Schedule",
     anchor: "roster",
     title: "Build a monthly schedule",
     steps: [
-      "Open Roster from Main in the sidebar.",
+      "Open Roster from the sidebar.",
       "Pick the month you want to plan at the top.",
       "Click Build this month's schedule to place qualified staff automatically.",
     ],
@@ -39,88 +78,70 @@ const WHAT_TO_DO: TaskGuide[] = [
   },
   {
     id: "who-working",
+    group: "Schedule",
     anchor: "overview",
     title: "See who is working today",
     steps: [
-      "Open Dashboard from Main to see Gaps today, At-risk brands and Coverage %.",
-      "Open Roster to view Company, Pod, Brand, Process or Employee views (use More options for Week/Day view).",
+      "Open Dashboard to see Gaps today, At-risk brands, Pending leave and Days covered.",
+      "Open Roster to switch between Company, Pod, Brand, Process and Employee views (use More options for Week/Day view).",
     ],
     href: "/roster",
     cta: "Open Roster",
   },
   {
-    id: "set-brand-calendar",
-    anchor: "brands",
-    title: "Set a brand's working days and minimum staff",
+    id: "edit-cell",
+    group: "Schedule",
+    anchor: "roster",
+    title: "Edit a schedule day",
     steps: [
-      "Open Brands from Main and click a brand card.",
-      "Choose a schedule rule per process: 365 days, Daily except holidays, or Off Sundays & holidays.",
-      "Adjust minimum staff when adding a brand or editing a process rule, then rebuild your draft on Roster.",
+      "Open Roster (make sure the month is in Draft, not Published).",
+      "Tap any grid cell or day tile to open the side panel and change shift status or brand assignments.",
+      "Click Save & Re-Validate — rules are checked immediately.",
     ],
-    href: "/brands",
-    cta: "Open Brands",
+    href: "/roster",
+    cta: "Open Roster",
+  },
+  {
+    id: "publish-schedule",
+    group: "Schedule",
+    anchor: "roster",
+    title: "Publish a schedule",
+    steps: [
+      "Resolve open gaps on Needs attention first.",
+      "On Roster, open More options and click Publish schedule to lock the month.",
+    ],
+    href: "/roster",
+    cta: "Open Roster",
   },
   {
     id: "surprise-absence",
+    group: "Coverage",
     anchor: "needs-attention",
     title: "Handle a surprise absence",
     steps: [
-      "When the only person on a brand takes leave, open Needs attention from Main.",
-      "Select the gap on the left to view the ranked Suggested cover list on the right.",
-      "Click Apply cover to assign a trained backup — or click Undo last change in History if needed.",
+      "When the only person on a brand takes leave, open Needs attention from the sidebar.",
+      "Select the dated gap on the left to view the ranked Suggested cover list on the right.",
+      "Click Apply cover to assign a trained backup — or open Roster → More options → History and undo if needed.",
     ],
     href: "/conflicts",
     cta: "Open Needs attention",
   },
   {
-    id: "check-brand",
-    anchor: "brands",
-    title: "Check a brand's coverage",
-    steps: [
-      "Open Brands from Main in the sidebar.",
-      "Tap any brand card to see assigned primary staff, backups and handover notes.",
-    ],
-    href: "/brands",
-    cta: "Open Brands",
-  },
-  {
-    id: "check-overloaded-risk",
-    anchor: "team",
-    title: "Check who is overloaded or at risk",
-    steps: [
-      "On Dashboard, check At-risk brands and the Fairness score card.",
-      "Open Team from Main to spot who is Free to assign vs. Busy or Full.",
-      "Open Brands and tap At-risk brands to find single-person accounts with no backup.",
-    ],
-    href: "/team",
-    cta: "Open Team",
-  },
-  {
     id: "fix-gap",
+    group: "Coverage",
     anchor: "needs-attention",
     title: "Fix a gap with a suggested backup",
     steps: [
-      "Open Needs attention from Main in the sidebar.",
-      "Click an item on the left list.",
+      "Open Needs attention from the sidebar.",
+      "Click a gap or expand a brand row on the left list.",
       "Pick a replacement under Suggested cover on the right and click Apply cover.",
     ],
     href: "/conflicts",
     cta: "Open Needs attention",
   },
   {
-    id: "approve-leave",
-    anchor: "leave",
-    title: "Approve leave and preview its impact",
-    steps: [
-      "Open Leave and time off from Main.",
-      "Click Preview impact directly on a pending request to check coverage without editing the schedule.",
-      "Click Approve request inside the preview panel once cover is safe.",
-    ],
-    href: "/leave",
-    cta: "Open Leave and time off",
-  },
-  {
     id: "sick-day",
+    group: "Coverage",
     anchor: "overview",
     title: "Mark someone sick",
     steps: [
@@ -132,7 +153,72 @@ const WHAT_TO_DO: TaskGuide[] = [
     cta: "Open Dashboard",
   },
   {
+    id: "single-person-brands",
+    group: "Coverage",
+    anchor: "brands",
+    title: "Find brands that rely on one person",
+    steps: [
+      "Open Brands from the sidebar.",
+      "Click the At-risk brands filter chip to view accounts with no backup.",
+      "Open any listed brand and assign a Free to assign backup in one click.",
+    ],
+    href: "/brands?risk=1",
+    cta: "Open Brands",
+  },
+  {
+    id: "approve-leave",
+    group: "Leave",
+    anchor: "leave",
+    title: "Approve leave and preview its impact",
+    steps: [
+      "Open Leave and time off from the sidebar.",
+      "Click Preview impact directly on a pending request to check coverage without editing the schedule.",
+      "Click Approve request inside the preview panel once cover is safe.",
+    ],
+    href: "/leave",
+    cta: "Open Leave and time off",
+  },
+  {
+    id: "set-brand-calendar",
+    group: "People and Brands",
+    anchor: "brands",
+    title: "Set a brand's working days and minimum staff",
+    steps: [
+      "Open Brands from the sidebar and click a brand card.",
+      "Choose a schedule rule per process: 365 days, Daily except holidays, or Off Sundays & holidays.",
+      "Adjust minimum staff when adding a brand or editing a process rule, then rebuild your draft on Roster.",
+    ],
+    href: "/brands",
+    cta: "Open Brands",
+  },
+  {
+    id: "check-brand",
+    group: "People and Brands",
+    anchor: "brands",
+    title: "Check a brand's coverage",
+    steps: [
+      "Open Brands from the sidebar.",
+      "Tap any brand card to see Days covered, Backup status, primary staff and handover notes.",
+    ],
+    href: "/brands",
+    cta: "Open Brands",
+  },
+  {
+    id: "check-overloaded-risk",
+    group: "People and Brands",
+    anchor: "team",
+    title: "Check who is overloaded or at risk",
+    steps: [
+      "On Dashboard, check At-risk brands and the Fairness score card.",
+      "Open Team from the sidebar to spot who is Free to assign vs. Busy or Full.",
+      "Open Brands and tap At-risk brands to find single-person accounts with no backup.",
+    ],
+    href: "/team",
+    cta: "Open Team",
+  },
+  {
     id: "add-brand-employee",
+    group: "People and Brands",
     anchor: "team",
     title: "Add a brand or team member",
     steps: [
@@ -143,52 +229,8 @@ const WHAT_TO_DO: TaskGuide[] = [
     cta: "Open Brands",
   },
   {
-    id: "edit-cell",
-    anchor: "roster",
-    title: "Edit a schedule day",
-    steps: [
-      "Open Roster (make sure the month is in Draft, not Published).",
-      "Tap any day tile or grid cell to open the side panel and change shift status or brand assignments.",
-      "Click Save & Re-Validate — rules are checked immediately.",
-    ],
-    href: "/roster",
-    cta: "Open Roster",
-  },
-  {
-    id: "publish-schedule",
-    anchor: "roster",
-    title: "Publish a schedule",
-    steps: [
-      "Resolve open gaps on Needs attention first.",
-      "On Roster, open More options and click Publish schedule to lock the month.",
-    ],
-    href: "/roster",
-    cta: "Open Roster",
-  },
-  {
-    id: "undo-change",
-    anchor: "history",
-    title: "Undo a change",
-    steps: [
-      "Expand More tools in the sidebar and open History.",
-      "Click Undo last change at the top or Undo this change on a specific entry.",
-    ],
-    href: "/history",
-    cta: "Open History",
-  },
-  {
-    id: "assign-task",
-    anchor: "tasks",
-    title: "Assign a task and track it",
-    steps: [
-      "Expand More tools and open Tasks, then click Assign task.",
-      "Expand any row with Start / Update to view the green/orange/red duration bar and log hours.",
-    ],
-    href: "/tasks",
-    cta: "Open Tasks",
-  },
-  {
     id: "give-feedback",
+    group: "People and Brands",
     anchor: "team",
     title: "Give private feedback",
     steps: [
@@ -200,41 +242,51 @@ const WHAT_TO_DO: TaskGuide[] = [
     cta: "Open Team",
   },
   {
-    id: "single-person-brands",
-    anchor: "brands",
-    title: "Find brands that rely on one person",
+    id: "assign-task",
+    group: "Employee tasks",
+    anchor: "team",
+    title: "Assign a task and track it",
     steps: [
-      "Open Brands from Main.",
-      "Click the At-risk brands filter chip to view accounts with no backup.",
-      "Open any listed brand and assign a Free to assign backup in one click.",
+      "Open Team, click a person's card, open the Tasks tab and click Assign task.",
+      "In Employee view, open Tasks from the sidebar and expand any row with Start / Update to log hours.",
     ],
-    href: "/brands?risk=1",
-    cta: "Open Brands",
+    href: "/team",
+    cta: "Open Team",
   },
   {
     id: "check-in-attendance",
-    anchor: "attendance",
+    group: "Employee tasks",
+    anchor: "overview",
     title: "Check in for attendance",
     steps: [
-      "Switch to Employee view using the top toggle (or open More tools → Attendance).",
-      "Click Check in on Dashboard or Attendance.",
+      "Open the user menu in the top-right header and switch to Employee view.",
+      "Click Check in on Dashboard, or open Attendance from the Employee sidebar.",
     ],
-    href: "/attendance",
-    cta: "Open Attendance",
+    href: "/",
+    cta: "Open Dashboard",
+  },
+  {
+    id: "undo-change",
+    group: "Undo",
+    anchor: "roster",
+    title: "Undo a change",
+    steps: [
+      "Open Roster from the sidebar and click More options.",
+      "Click History and undo, then click Undo last change at the top or Undo this change on a specific row.",
+    ],
+    href: "/history",
+    cta: "Open History",
   },
 ];
 
 const FEATURE_MAP = [
-  { anchor: "overview", name: "Dashboard", href: "/", purpose: "See today's 4 summary cards, open Needs attention list, Fairness score and Recent changes.", key: "4 KPI cards, Needs attention, Fairness score, Recent changes, Mark sick" },
-  { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Conflicts only toggle, Day tiles, Side panel editor" },
-  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review uncovered days or thin backups and assign Suggested cover in one click.", key: "Issue list, Suggested cover, Apply cover, Handover card" },
+  { anchor: "overview", name: "Dashboard", href: "/", purpose: "See today's 4 summary cards (Gaps today, At-risk brands, Pending leave, Days covered), Needs attention, Fairness score and Recent changes.", key: "4 KPI cards, Needs attention, Fairness score, Recent changes, Mark sick" },
+  { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Clean exception grid, Day tiles, More options → History and undo" },
+  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review dated gaps first and grouped no-backup brand risks, with Suggested cover in one click.", key: "Dated gaps first, Brand risk groups, Suggested cover, Handover card" },
   { anchor: "leave", name: "Leave and time off", href: "/leave", purpose: "Review time-off requests, preview leave impact per request, check day tiles, holidays and comp-offs.", key: "Preview impact button, Tile calendar, Holidays, Comp-offs" },
-  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity and send private feedback.", key: "Search & filter chips, 6-tab profile drawer, Give feedback" },
-  { anchor: "brands", name: "Brands", href: "/brands", purpose: "Track brand status, At-risk brands, operating calendars, handover notes and backups.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
-  { anchor: "tasks", name: "Tasks", href: "/tasks", purpose: "View one simple task list and expand any row to see planned vs. actual hours.", key: "Start / Update expand, Green/Orange/Red bar, Urgent pop-up" },
-  { anchor: "attendance", name: "Attendance", href: "/attendance", purpose: "Check in daily and view Present, Absent and Leave totals separately from the roster.", key: "Check in button, 3 monthly counts, View details register" },
-  { anchor: "history", name: "History", href: "/history", purpose: "Audit who changed what and undo schedule edits safely.", key: "Undo last change, Per-row undo" },
-  { anchor: "settings", name: "Settings", href: "/settings", purpose: "Switch Manager/Employee view, pick acting employee and set default month.", key: "Workspace view, Acting person, Default month" },
+  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, assign tasks and send private feedback.", key: "Search & filter chips, 6-tab profile drawer, Tasks tab + Assign task, Feedback" },
+  { anchor: "brands", name: "Brands", href: "/brands", purpose: "Track brand status, separate Days covered & Backup badges, operating calendars and handover notes.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
+  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary, status icon key and walkthrough.", key: "Search bar, 6 task groups, 7-page feature map, Glossary" },
 ];
 
 const GLOSSARY = [
@@ -253,6 +305,7 @@ const GLOSSARY = [
 
 export default function HelpPage() {
   const [query, setQuery] = useState("");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const q = query.trim().toLowerCase();
 
   const filteredTasks = useMemo(
@@ -261,10 +314,15 @@ export default function HelpPage() {
         (t) =>
           !q ||
           t.title.toLowerCase().includes(q) ||
+          t.group.toLowerCase().includes(q) ||
           t.steps.some((s) => s.toLowerCase().includes(q))
       ),
     [q]
   );
+
+  const toggleGroup = (name: GuideGroupName) => {
+    setExpandedGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+  };
 
   const filteredMap = useMemo(
     () =>
@@ -322,39 +380,86 @@ export default function HelpPage() {
         </div>
       </section>
 
-      {/* What do you want to do? */}
+      {/* What do you want to do? (6 expandable groups) */}
       <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <Compass className="h-5 w-5 text-[var(--text-main)]" />
-          <h2 className="text-lg font-medium text-[var(--text-main)]">
-            What do you want to do? ({filteredTasks.length})
-          </h2>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Compass className="h-5 w-5 text-[var(--text-main)]" />
+            <h2 className="text-lg font-medium text-[var(--text-main)]">
+              What do you want to do? ({filteredTasks.length} guides in 6 groups)
+            </h2>
+          </div>
+          <span className="text-xs text-[var(--text-muted)]">
+            Click a group to expand
+          </span>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredTasks.map((guide) => (
-            <div
-              key={guide.id}
-              id={guide.id}
-              className="surface-card p-5 flex flex-col justify-between space-y-4"
-            >
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--text-main)]">{guide.title}</h3>
-                <ol className="mt-3 space-y-1.5 text-xs text-[var(--text-muted)] list-decimal pl-4">
-                  {guide.steps.map((s, i) => (
-                    <li key={i}>{s}</li>
-                  ))}
-                </ol>
+        <div className="space-y-3">
+          {GUIDE_GROUPS.map((grp) => {
+            const items = filteredTasks.filter((t) => t.group === grp.name);
+            if (q && items.length === 0) return null;
+            const isOpen = q.length > 0 || Boolean(expandedGroups[grp.name]);
+
+            return (
+              <div key={grp.name} className="surface-card overflow-hidden">
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(grp.name)}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[var(--accent-soft)]/50 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[16px] font-semibold text-[var(--text-primary)]">
+                        {grp.name}
+                      </h3>
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-primary)]">
+                        {items.length}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {grp.summary}
+                    </p>
+                  </div>
+                  {isOpen ? (
+                    <ChevronDown className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+                  ) : (
+                    <ChevronRight className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+                  )}
+                </button>
+
+                {isOpen && (
+                  <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-page)]/40 p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((guide) => (
+                      <div
+                        key={guide.id}
+                        id={guide.id}
+                        className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-5 flex flex-col justify-between space-y-4"
+                      >
+                        <div>
+                          <h4 className="text-sm font-semibold text-[var(--text-main)]">
+                            {guide.title}
+                          </h4>
+                          <ol className="mt-3 space-y-1.5 text-xs text-[var(--text-muted)] list-decimal pl-4">
+                            {guide.steps.map((s, i) => (
+                              <li key={i}>{s}</li>
+                            ))}
+                          </ol>
+                        </div>
+                        <Link
+                          href={guide.href}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                        >
+                          {guide.cta}
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <Link
-                href={guide.href}
-                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-              >
-                {guide.cta}
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -410,15 +515,15 @@ export default function HelpPage() {
               >
                 <RosterStatusPill code={code} />
                 <span className="text-xs text-zinc-600 text-right max-w-[60%]">
-                    {code === "W"
+                  {code === "W"
                     ? "Briefcase — Working"
                     : code === "WO"
-                    ? "Moon — Day off"
-                    : code === "L"
-                    ? "Plane — Leave"
-                    : code === "H"
-                    ? "Star — Holiday"
-                    : "Arrows — Comp-off"}
+                      ? "Moon — Day off"
+                      : code === "L"
+                        ? "Plane — Leave"
+                        : code === "H"
+                          ? "Star — Holiday"
+                          : "Arrows — Comp-off"}
                 </span>
               </div>
             ))}
@@ -493,10 +598,10 @@ export default function HelpPage() {
               Open <strong>Needs attention</strong> to pick a gap and click <strong>Apply cover</strong> under <strong>Suggested cover</strong>.
             </li>
             <li>
-              Open <strong>Leave and time off</strong> and click <strong>Preview impact</strong> on a request, or open <strong>Team</strong> to give feedback.
+              Open <strong>Team</strong> to give feedback or assign tasks inside the <strong>Tasks</strong> tab, and <strong>Leave and time off</strong> for <strong>Preview impact</strong>.
             </li>
             <li>
-              Switch to <strong>Employee view</strong> in the top bar to test <strong>Check in</strong>, the Urgent task pop-up and <strong>Feedback for you</strong>.
+              Open the header user menu to switch to <strong>Employee view</strong>, test <strong>Check in</strong>, <strong>Tasks</strong> and <strong>Feedback for you</strong>.
             </li>
           </ol>
         </div>

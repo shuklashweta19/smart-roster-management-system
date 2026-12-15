@@ -119,7 +119,13 @@ export default function TeamPage() {
         const ins = await insRes.json();
         const map: Record<string, FairnessRow> = {};
         for (const row of ins.fairnessScores ?? []) {
-          map[row.employeeId] = row;
+          map[row.employeeId] = {
+            employeeId: row.employeeId,
+            fairnessScore: Number(row.score ?? row.fairnessScore ?? 0),
+            totalDaysWorked: Number(row.workingDays ?? row.totalDaysWorked ?? 0),
+            weeklyOffsCount: Number(row.weeklyOffs ?? row.weeklyOffsCount ?? 0),
+            extraDaysWorked: Number(row.replacementShifts ?? row.extraDaysWorked ?? 0),
+          };
         }
         setFairnessMap(map);
       }

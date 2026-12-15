@@ -1,9 +1,15 @@
 import { describe, it, expect } from "vitest";
 import {
+  classifyRosterConflicts,
   computeEmployeeBandwidth,
   computeBrandWorkStatus,
+  computeMonthlyAttendanceCounts,
   computeTaskDurationMetrics,
+  computeTeamFairnessAverage,
+  filterBrandsForViewer,
   formatMinutesAsHours,
+  getTaskOverdueDays,
+  isTaskOverdue,
 } from "../workforce";
 
 describe("computeEmployeeBandwidth", () => {
@@ -173,5 +179,154 @@ describe("computeTaskDurationMetrics", () => {
     expect(res.additionalMinutes).toBe(0);
     expect(formatMinutesAsHours(330)).toBe("5.5h");
     expect(formatMinutesAsHours(240)).toBe("4h");
+  });
+});
+
+describe("computeTeamFairnessAverage", () => {
+  it("computes the rounded average from `score` returned by insights API", () => {
+    expect(
+      computeTeamFairnessAverage([{ score: 85 }, { score: 90 }, { score: 95 }])
+    ).toBe(90);
+    expect(computeTeamFairnessAverage([{ score: 82 }, { score: 85 }])).toBe(84);
+  });
+
+  it("supports legacy `fairnessScore` property and ignores invalid/NaN entries", () => {
+    expect(
+      computeTeamFairnessAverage([
+        { fairnessScore: 80 },
+        { score: Number.NaN },
+        {},
+        { score: 100 },
+      ])
+    ).toBe(90);
+  });
+
+  it("returns null on empty or invalid inputs instead of NaN, and handles 0 safely", () => {
+    expect(computeTeamFairnessAverage([])).toBeNull();
+    expect(computeTeamFairnessAverage(null)).toBeNull();
+    expect(computeTeamFairnessAverage(undefined)).toBeNull();
+    expect(computeTeamFairnessAverage([{ score: Number.NaN }])).toBeNull();
+    expect(computeTeamFairnessAverage([{ score: 0 }])).toBe(0);
+  });
+});
+
+describe("computeMonthlyAttendanceCounts (Attendance consistency)", () => {
+  it("counts full-month Present (PRESENT/LATE/HALF_DAY), Absent, and approved leave days identically", () => {
+    const records = [
+      { date: "2026-12-01", status: "PRESENT" },
+      { date: "2026-12-02", status: "LATE" },
+      { date: "2026-12-03", status: "HALF_DAY" },
+      { date: "2026-12-04", status: "ABSENT" },
+      { date: "2026-11-30", status: "PRESENT" }, // previous month excluded
+    ];
+    const approvedLeaves = [
+      { startDate: "2026-12-10", endDate: "2026-12-12" },
+      { startDate: "2026-12-11", endDate: "2026-12-11" }, // overlapping leave day deduplicated
+    ];
+    const res = computeMonthlyAttendanceCounts({
+      monthKey: "2026-12",
+      records,
+      approvedLeaves,
+    });
+    expect(res.presentCount).toBe(3);
+    expect(res.presentExactCount).toBe(1);
+    expect(res.lateCount).toBe(1);
+    expect(res.halfDayCount).toBe(1);
+    expect(res.absentCount).toBe(1);
+    expect(res.leaveCount).toBe(3);
+    expect(res.leaveDates).toEqual(["2026-12-10", "2026-12-11", "2026-12-12"]);
+  });
+});
+
+describe("classifyRosterConflicts (Coverage gaps vs Rule issues vs Backup warnings)", () => {
+  it("separates 16 backup warnings and rule issues from actual coverage gaps without hiding them", () => {
+    const sample = [
+      { conflictType: "NO_ONE_AVAILABLE", id: "1" },
+      { conflictType: "UNDERSTAFFED", id: "2" },
+      { conflictType: "WEEKLY_OFF_VIOLATION", id: "3" },
+      { conflictType: "EXCESS_WORKLOAD", id: "4" },
+      { conflictType: "NO_BACKUP_RISK", id: "5" },
+      { conflictType: "NO_BACKUP_RISK", id: "6" },
+      { conflictType: "PREFERENCE_BROKEN", id: "7" },
+    ];
+    const out = classifyRosterConflicts(sample);
+    expect(out.coverageGaps.map((x) => x.id)).toEqual(["1", "2"]);
+    expect(out.ruleIssues.map((x) => x.id)).toEqual(["3", "4"]);
+    expect(out.backupWarnings.map((x) => x.id)).toEqual(["5", "6"]);
+    expect(out.preferenceNotes.map((x) => x.id)).toEqual(["7"]);
+  });
+});
+
+describe("filterBrandsForViewer (Employee brand visibility)", () => {
+  const brands = [
+    {
+      id: "b1",
+      brandProcesses: [
+        { isActive: true, assignments: [{ employeeId: "emp-1" }] },
+      ],
+      tasks: [],
+      rosterEmployeeIds: [],
+    },
+    {
+      id: "b2",
+      brandProcesses: [
+        { isActive: true, assignments: [{ employeeId: "emp-2" }] },
+      ],
+      tasks: [{ assignments: [{ employeeId: "emp-1" }] }], // assigned via task (even cross-pod)
+      rosterEmployeeIds: [],
+    },
+    {
+      id: "b3",
+      brandProcesses: [
+        { isActive: true, assignments: [{ employeeId: "emp-2" }] },
+      ],
+      tasks: [],
+      rosterEmployeeIds: ["emp-1"], // covering on roster
+    },
+    {
+      id: "b4",
+      brandProcesses: [
+        { isActive: true, assignments: [{ employeeId: "emp-3" }] },
+      ],
+      tasks: [],
+      rosterEmployeeIds: [],
+    },
+  ];
+
+  it("gives Managers full visibility and scopes Employees to assigned/task/cover brands", () => {
+    expect(
+      filterBrandsForViewer({ brands, viewerRole: "Manager" }).map((b) => b.id)
+    ).toEqual(["b1", "b2", "b3", "b4"]);
+    expect(
+      filterBrandsForViewer({
+        brands,
+        viewerRole: "Employee",
+        viewerEmployeeId: "emp-1",
+      }).map((b) => b.id)
+    ).toEqual(["b1", "b2", "b3"]);
+    expect(
+      filterBrandsForViewer({
+        brands,
+        viewerRole: "Employee",
+        viewerEmployeeId: "",
+      })
+    ).toEqual([]);
+  });
+});
+
+describe("Overdue task detection helpers", () => {
+  it("flags overdue unfinished tasks, computes days late, and ignores completed or due-today tasks", () => {
+    expect(
+      isTaskOverdue({ deadline: "2026-12-12", status: "IN_PROGRESS" }, "2026-12-15")
+    ).toBe(true);
+    expect(getTaskOverdueDays("2026-12-12", "2026-12-15")).toBe(3);
+
+    expect(
+      isTaskOverdue({ deadline: "2026-12-15", status: "NOT_STARTED" }, "2026-12-15")
+    ).toBe(false);
+    expect(
+      isTaskOverdue({ deadline: "2026-12-12", status: "COMPLETED" }, "2026-12-15")
+    ).toBe(false);
+    expect(getTaskOverdueDays("2026-12-15", "2026-12-15")).toBe(0);
   });
 });

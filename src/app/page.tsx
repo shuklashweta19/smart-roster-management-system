@@ -25,14 +25,15 @@ import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { SickDayModal } from "@/components/SickDayModal";
 import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
 import {
-  EmployeeCalendar,
-  type EmployeeCalendarDayInfo,
-} from "@/components/EmployeeCalendar";
-import { formatMinutesAsHours } from "@/lib/workforce";
+  computeTeamFairnessAverage,
+  formatMinutesAsHours,
+  getTaskOverdueDays,
+  isTaskOverdue,
+} from "@/lib/workforce";
 
 interface ColumnCardItem {
   id: string;
-  kind: "task" | "gap";
+  kind: "task" | "gap" | "risk" | "rule";
   title: string;
   subtitle: string;
   href: string;
@@ -49,6 +50,8 @@ interface OverviewData {
   rosterStatus?: "DRAFT" | "PUBLISHED" | null;
   todayGapsCount?: number;
   monthGapsCount?: number;
+  ruleIssuesCount?: number;
+  backupWarningsCount?: number;
   employeeSummary?: {
     podName: string;
     dailyWorkloadLimit: number;
@@ -100,7 +103,6 @@ interface OverviewData {
       presentCount: number;
       absentCount: number;
       leaveCount: number;
-      days: EmployeeCalendarDayInfo[];
     };
   } | null;
   error?: string;
@@ -144,12 +146,11 @@ export default function DashboardPage() {
   const [startingTaskId, setStartingTaskId] = useState<string | null>(null);
   const [urgentSeenThisSession, setUrgentSeenThisSession] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
-  const [attMonth, setAttMonth] = useState(selectedMonth);
 
   const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId);
 
   const refreshDashboard = useCallback(async () => {
-    const params = new URLSearchParams({ month: attMonth });
+    const params = new URLSearchParams({ month: selectedMonth });
     if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
       params.set("employeeId", selectedEmployeeId);
     }
@@ -166,13 +167,7 @@ export default function DashboardPage() {
       if (ovRes.ok) setData(await ovRes.json());
       if (insRes && insRes.ok) {
         const ins = await insRes.json();
-        const scores: Array<{ fairnessScore: number }> = ins.fairnessScores ?? [];
-        if (scores.length > 0) {
-          const sum = scores.reduce((acc, s) => acc + s.fairnessScore, 0);
-          setAvgFairness(Math.round(sum / scores.length));
-        } else {
-          setAvgFairness(null);
-        }
+        setAvgFairness(computeTeamFairnessAverage(ins?.fairnessScores));
       }
       if (notifRes && notifRes.ok) {
         const nj = await notifRes.json();
@@ -183,7 +178,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [viewMode, selectedEmployeeId, attMonth, selectedMonth]);
+  }, [viewMode, selectedEmployeeId, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -194,7 +189,7 @@ export default function DashboardPage() {
       }
     }, 0);
 
-    const params = new URLSearchParams({ month: attMonth });
+    const params = new URLSearchParams({ month: selectedMonth });
     if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
       params.set("employeeId", selectedEmployeeId);
     }
@@ -215,13 +210,7 @@ export default function DashboardPage() {
       .then(([ov, ins, nj]) => {
         if (!active) return;
         setData(ov);
-        if (ins?.fairnessScores?.length) {
-          const scores: Array<{ fairnessScore: number }> = ins.fairnessScores;
-          const sum = scores.reduce((acc, s) => acc + s.fairnessScore, 0);
-          setAvgFairness(Math.round(sum / scores.length));
-        } else {
-          setAvgFairness(null);
-        }
+        setAvgFairness(computeTeamFairnessAverage(ins?.fairnessScores));
         if (nj?.notifications) {
           setRecentNotifications(nj.notifications.slice(0, 4));
         }
@@ -239,7 +228,7 @@ export default function DashboardPage() {
       active = false;
       clearTimeout(t);
     };
-  }, [viewMode, selectedEmployeeId, attMonth, selectedMonth]);
+  }, [viewMode, selectedEmployeeId, selectedMonth]);
 
   const dismissUrgentPopupOnce = () => {
     if (typeof window !== "undefined" && selectedEmployeeId) {
@@ -440,9 +429,16 @@ export default function DashboardPage() {
     const empDash = data.employeeDashboard;
     const summary = data.employeeSummary;
     const monthAtt = empDash?.monthlyAttendanceSummary;
-    const assignedToYou = (empDash?.tasks.all ?? []).filter(
-      (t) => t.status !== "COMPLETED"
+    const todayIsoForTasks = empDash?.todayIso ?? new Date().toISOString().slice(0, 10);
+    const assignedToYou = [...(empDash?.tasks.all ?? []).filter((t) => t.status !== "COMPLETED")].sort(
+      (a, b) => {
+        const aOver = isTaskOverdue(a, todayIsoForTasks) ? 0 : 1;
+        const bOver = isTaskOverdue(b, todayIsoForTasks) ? 0 : 1;
+        if (aOver !== bOver) return aOver - bOver;
+        return (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999");
+      }
     );
+    const overdueTasks = assignedToYou.filter((t) => isTaskOverdue(t, todayIsoForTasks));
     const urgentTasks = empDash?.tasks.urgent ?? [];
     const unstartedUrgent = !urgentSeenThisSession
       ? urgentTasks.find((t) => t.status === "NOT_STARTED")
@@ -542,7 +538,15 @@ export default function DashboardPage() {
             </p>
             <p className="text-[13px] text-[var(--text-muted)]">
               {empDash?.tasks.inProgress.length ?? 0} in progress ·{" "}
-              {empDash?.tasks.overdue.length ?? 0} overdue
+              <span
+                className={
+                  overdueTasks.length > 0
+                    ? "font-semibold text-[var(--status-gap-text)]"
+                    : ""
+                }
+              >
+                {overdueTasks.length} overdue
+              </span>
             </p>
           </div>
 
@@ -569,7 +573,7 @@ export default function DashboardPage() {
         {/* 2. Assigned to You + Feedback for You */}
         <section className="grid gap-6 lg:grid-cols-12">
           <div className="lg:col-span-7 surface-card p-6 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="type-section-heading">Assigned to you</h2>
               <Link
                 href="/tasks"
@@ -578,54 +582,105 @@ export default function DashboardPage() {
                 Open Tasks →
               </Link>
             </div>
+            {overdueTasks.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] px-4 py-2.5 text-[13px] text-[var(--status-gap-text)]">
+                <span className="inline-flex items-center gap-2 font-semibold">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  {overdueTasks.length} overdue task(s) need a progress update
+                </span>
+                <Link
+                  href={`/tasks?taskId=${overdueTasks[0].id}&action=update`}
+                  className="font-bold underline hover:opacity-80"
+                >
+                  Update now →
+                </Link>
+              </div>
+            )}
             {assignedToYou.length === 0 ? (
               <p className="py-6 text-center text-[15px] text-[var(--text-muted)]">
                 All caught up! No open tasks assigned.
               </p>
             ) : (
               <div className="space-y-2.5">
-                {assignedToYou.slice(0, 5).map((task) => (
-                  <div
-                    key={task.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-4"
-                  >
-                    <div className="min-w-0">
-                      <Link
-                        href={`/tasks?taskId=${task.id}`}
-                        className="text-[15px] font-semibold text-[var(--text-primary)] hover:underline"
-                      >
-                        {task.title}
-                      </Link>
-                      <p className="text-[13px] text-[var(--text-muted)]">
-                        {task.brand?.name ?? "Operations"}
-                        {task.deadline ? ` · Due ${task.deadline.slice(0, 10)}` : ""} · Planned{" "}
-                        {formatMinutesAsHours(task.estimatedMinutes)}
-                      </p>
+                {assignedToYou.slice(0, 5).map((task) => {
+                  const overdue = isTaskOverdue(task, todayIsoForTasks);
+                  const overdueDays = overdue
+                    ? getTaskOverdueDays(task.deadline, todayIsoForTasks)
+                    : 0;
+                  return (
+                    <div
+                      key={task.id}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
+                        overdue
+                          ? "border-[var(--status-gap-border)] border-l-4 border-l-[var(--status-gap)] bg-[var(--status-gap-bg)]/25"
+                          : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/tasks?taskId=${task.id}`}
+                            className="text-[15px] font-semibold text-[var(--text-primary)] hover:underline"
+                          >
+                            {task.title}
+                          </Link>
+                          {overdue && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--status-gap-text)]">
+                              <AlertTriangle className="h-3 w-3" />
+                              Overdue{overdueDays > 0 ? ` (${overdueDays}d)` : ""}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[13px] text-[var(--text-muted)]">
+                          {task.brand?.name ?? "Operations"}
+                          {task.deadline && (
+                            <span
+                              className={
+                                overdue
+                                  ? " font-semibold text-[var(--status-gap-text)]"
+                                  : ""
+                              }
+                            >
+                              {overdue
+                                ? ` · Deadline passed: ${task.deadline.slice(0, 10)}`
+                                : ` · Due ${task.deadline.slice(0, 10)}`}
+                            </span>
+                          )}{" "}
+                          · Planned {formatMinutesAsHours(task.estimatedMinutes)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)]">
+                          {task.priority === "MEDIUM" ? "Normal" : task.priority}
+                        </span>
+                        {overdue ? (
+                          <Link
+                            href={`/tasks?taskId=${task.id}&action=update`}
+                            className="rounded-full bg-[var(--status-gap)] px-3.5 py-1.5 text-[12px] font-bold text-white hover:opacity-90"
+                          >
+                            Update progress
+                          </Link>
+                        ) : task.status === "NOT_STARTED" ? (
+                          <button
+                            type="button"
+                            disabled={startingTaskId === task.id}
+                            onClick={() => void handleStartUrgentTask(task.id)}
+                            className="rounded-full bg-[var(--accent-primary)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--accent-primary-text)]"
+                          >
+                            Start now
+                          </button>
+                        ) : (
+                          <Link
+                            href={`/tasks?taskId=${task.id}&action=update`}
+                            className="rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                          >
+                            Update progress
+                          </Link>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)]">
-                        {task.priority === "MEDIUM" ? "Normal" : task.priority}
-                      </span>
-                      {task.status === "NOT_STARTED" ? (
-                        <button
-                          type="button"
-                          disabled={startingTaskId === task.id}
-                          onClick={() => void handleStartUrgentTask(task.id)}
-                          className="rounded-full bg-[var(--accent-primary)] px-3.5 py-1.5 text-[12px] font-bold text-[var(--accent-primary-text)]"
-                        >
-                          Start now
-                        </button>
-                      ) : (
-                        <Link
-                          href={`/tasks?taskId=${task.id}`}
-                          className="rounded-full border border-[var(--border-subtle)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
-                        >
-                          Update
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -664,15 +719,6 @@ export default function DashboardPage() {
             )}
           </div>
         </section>
-
-        {/* 3. Monthly Calendar */}
-        <EmployeeCalendar
-          monthKey={monthAtt?.monthKey ?? attMonth}
-          onMonthChange={setAttMonth}
-          days={monthAtt?.days ?? []}
-          mode="attendance"
-          title="Your attendance this month"
-        />
       </div>
     );
   }
@@ -779,12 +825,16 @@ export default function DashboardPage() {
         >
           <div className="p-5">
             <div className="flex items-center justify-between text-[12px] font-semibold text-[var(--text-muted)]">
-              <span>Coverage %</span>
+              <span>Days covered</span>
               <ShieldCheck className="h-4 w-4 text-[var(--status-covered)]" />
             </div>
             <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">{coveragePct}%</p>
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-              {ma?.freeToAssignCount ?? 0} free to assign
+              {(data.monthGapsCount ?? 0) === 0
+                ? (data.backupWarningsCount ?? 0) > 0
+                  ? `0 gaps · ${data.backupWarningsCount} backup warnings`
+                  : `${ma?.freeToAssignCount ?? 0} free to assign`
+                : `${data.monthGapsCount} gap(s) in ${selectedMonth}`}
             </p>
           </div>
           <div className="h-1.5 w-full bg-[var(--accent-soft)]">
@@ -802,7 +852,7 @@ export default function DashboardPage() {
           <div>
             <h2 className="type-section-heading">Needs attention</h2>
             <p className="type-helper mt-0.5">
-              Open coverage gaps and urgent items to resolve next.
+              Dated coverage gaps first, then no-backup brands and rule warnings.
             </p>
           </div>
           <Link
@@ -821,7 +871,7 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)]">
-            {attentionItems.slice(0, 6).map((item) => (
+            {attentionItems.slice(0, 8).map((item) => (
               <Link
                 key={item.id}
                 href={item.href}

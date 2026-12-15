@@ -36,6 +36,8 @@ interface AttendanceResponse {
     absent: number;
     halfDay: number;
     late: number;
+    monthLeaveDays?: number;
+    leaveDates?: string[];
     unmarkedOnDay: number;
     scheduledWorkingOnDay: number;
     onApprovedLeaveOnDay: number;
@@ -170,11 +172,12 @@ export default function AttendancePage() {
   const recordByDate = new Map(
     (data?.records ?? []).map((r) => [r.date.slice(0, 10), r.status])
   );
+  const leaveDatesSet = new Set(summary?.leaveDates ?? []);
   const employeeCalDays = Array.from({ length: daysInMonth }, (_, i) => {
     const iso = `${monthKey}-${String(i + 1).padStart(2, "0")}`;
     return {
       date: iso,
-      rosterStatus: null,
+      rosterStatus: leaveDatesSet.has(iso) ? ("L" as const) : null,
       attendanceStatus: recordByDate.get(iso) ?? null,
     };
   });
@@ -290,13 +293,17 @@ export default function AttendancePage() {
 
         <div className="surface-card p-5">
           <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-            Leave ({date})
+            {viewMode === "EMPLOYEE" ? "Leave days (this month)" : `Leave (${date})`}
           </p>
           <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">
-            {summary?.onApprovedLeaveOnDay ?? 0}
+            {viewMode === "EMPLOYEE"
+              ? summary?.monthLeaveDays ?? 0
+              : summary?.onApprovedLeaveOnDay ?? 0}
           </p>
           <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-            Approved leave on date
+            {viewMode === "EMPLOYEE"
+              ? "Approved leave in month"
+              : "Approved leave on date"}
           </p>
         </div>
       </section>
