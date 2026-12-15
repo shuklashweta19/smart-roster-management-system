@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Users,
@@ -17,11 +17,19 @@ import {
   ClipboardCheck,
   MessageSquare,
   ChevronDown,
+  Play,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
+import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { SickDayModal } from "@/components/SickDayModal";
-import { computeTaskDurationMetrics, formatMinutesAsHours } from "@/lib/workforce";
+import { TaskDurationChart } from "@/components/TaskDurationChart";
+import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
+import {
+  EmployeeCalendar,
+  type EmployeeCalendarDayInfo,
+} from "@/components/EmployeeCalendar";
+import { formatMinutesAsHours } from "@/lib/workforce";
 
 interface OverviewData {
   connected: boolean;
@@ -48,6 +56,7 @@ interface OverviewData {
     activeEmployees: number;
     employeesOnLeaveToday: number;
     availableBandwidthCount: number;
+    freeToAssignCount?: number;
     activeBrands: number;
     brandStatusBreakdown: {
       NOT_STARTED: number;
@@ -128,6 +137,8 @@ interface OverviewData {
       joiningDate: string | null;
       availabilityStatus: string;
       occupiedPercent: number;
+      availablePercent?: number;
+      isFreeToAssign?: boolean;
     }>;
   };
   employeeDashboard?: {
@@ -163,6 +174,13 @@ interface OverviewData {
       rating: number | null;
       authorName: string;
     }>;
+    monthlyAttendanceSummary?: {
+      monthKey: string;
+      presentCount: number;
+      absentCount: number;
+      leaveCount: number;
+      days: EmployeeCalendarDayInfo[];
+    };
     unreadNotifications: Array<{
       id: string;
       title: string;
@@ -179,6 +197,7 @@ interface EmployeeTaskItem {
   title: string;
   priority: string;
   status: string;
+  startDate: string | null;
   deadline: string | null;
   estimatedMinutes: number;
   actualMinutes: number;
@@ -196,39 +215,50 @@ interface BrandRiskItem {
   reasons: string[];
 }
 
-function AvailabilityPill({ status }: { status: string }) {
-  if (status === "AVAILABLE") {
+function mapFeedbackHumanLabel(cat: string) {
+  if (cat === "APPRECIATION") return "Praise";
+  if (cat === "IMPROVEMENT_REQUIRED") return "Improvement";
+  return "General";
+}
+
+function AvailabilityPill({
+  status,
+  isFreeToAssign,
+}: {
+  status: string;
+  isFreeToAssign?: boolean;
+}) {
+  if (isFreeToAssign) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#55D99A]/20 px-2.5 py-0.5 text-xs font-medium text-[#065F46]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-        Available
-      </span>
-    );
-  }
-  if (status === "PARTIALLY_AVAILABLE") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#B9A0F5]/25 px-2.5 py-0.5 text-xs font-medium text-[#4C1D95]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#7C3AED]" />
-        Partial
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered-text)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+        Free to assign
       </span>
     );
   }
   if (status === "ON_LEAVE") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-        On Leave
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-risk-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-risk-text)]">
+        Away on leave
       </span>
     );
   }
   if (status === "FULLY_OCCUPIED") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700">
-        Occupied
+      <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-semibold text-zinc-700">
+        Full
+      </span>
+    );
+  }
+  if (status === "PARTIALLY_AVAILABLE") {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-xs font-semibold text-[#1C1C21]">
+        Busy (70%+)
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-gap-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-gap-text)]">
       Inactive
     </span>
   );
@@ -241,16 +271,19 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [sickDayOpen, setSickDayOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
-  const [bottomTab, setBottomTab] = useState<"directory" | "attention" | "activity">(
-    "directory"
+  const [bottomTab, setBottomTab] = useState<"attention" | "directory" | "activity">(
+    "attention"
   );
   const [checkInBusy, setCheckInBusy] = useState(false);
+  const [startingTaskId, setStartingTaskId] = useState<string | null>(null);
+  const [dismissedUrgentIds, setDismissedUrgentIds] = useState<string[]>([]);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [attMonth, setAttMonth] = useState(selectedMonth);
 
   const selectedEmployee = employees.find((e) => e.id === selectedEmployeeId);
 
   const refreshDashboard = useCallback(async () => {
-    const params = new URLSearchParams({ month: selectedMonth });
+    const params = new URLSearchParams({ month: attMonth });
     if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
       params.set("employeeId", selectedEmployeeId);
     }
@@ -266,15 +299,15 @@ export default function DashboardPage() {
         setRisks(inJson.brandRisks ?? []);
       }
     } catch {
-      setData({ connected: false, error: "Could not reach /api/overview." });
+      setData({ connected: false, error: "Could not load your dashboard right now." });
     } finally {
       setLoading(false);
     }
-  }, [viewMode, selectedEmployeeId, selectedMonth]);
+  }, [viewMode, selectedEmployeeId, selectedMonth, attMonth]);
 
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ month: selectedMonth });
+    const params = new URLSearchParams({ month: attMonth });
     if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
       params.set("employeeId", selectedEmployeeId);
     }
@@ -291,7 +324,7 @@ export default function DashboardPage() {
       })
       .catch(() => {
         if (active) {
-          setData({ connected: false, error: "Could not reach /api/overview." });
+          setData({ connected: false, error: "Could not load your dashboard right now." });
         }
       })
       .finally(() => {
@@ -300,7 +333,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [viewMode, selectedEmployeeId, selectedMonth]);
+  }, [viewMode, selectedEmployeeId, selectedMonth, attMonth]);
 
   const handleEmployeeCheckIn = async (status: "PRESENT" | "LATE") => {
     if (!selectedEmployeeId) return;
@@ -315,14 +348,14 @@ export default function DashboardPage() {
           employeeId: selectedEmployeeId,
           date: todayIso,
           status,
-          checkInNote: "Self check-in from Employee Overview",
+          checkInNote: "Checked in from dashboard",
           actorRole: "Employee",
           actorEmployeeId: selectedEmployeeId,
           actorName: selectedEmployee?.name ?? "Employee",
         }),
       });
       if (res.ok) {
-        setActionMsg(`Checked in as ${status} for ${todayIso}.`);
+        setActionMsg(`Checked in as ${status === "PRESENT" ? "Present" : "Late"} for today.`);
         await refreshDashboard();
       }
     } finally {
@@ -330,21 +363,149 @@ export default function DashboardPage() {
     }
   };
 
+  const handleStartUrgentTask = async (taskId: string) => {
+    if (!selectedEmployeeId) return;
+    setStartingTaskId(taskId);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actorRole: "Employee",
+          actorEmployeeId: selectedEmployeeId,
+          actorName: selectedEmployee?.name ?? "Employee",
+          status: "IN_PROGRESS",
+          note: "Started working on urgent task",
+        }),
+      });
+      if (res.ok) {
+        setActionMsg("Task started! Progress updated to In progress.");
+        await refreshDashboard();
+      }
+    } finally {
+      setStartingTaskId(null);
+    }
+  };
+
+  const todayDisplay = new Date().toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  // Memoized header actions for Manager / Employee views
+  const headerActions = useMemo(() => {
+    if (viewMode === "EMPLOYEE") {
+      const checkedIn = Boolean(data?.employeeDashboard?.todayAttendance);
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          {checkedIn ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-3.5 py-2 text-xs font-semibold text-emerald-200">
+              <CheckCircle2 className="h-4 w-4" />
+              Checked in ({data?.employeeDashboard?.todayAttendance?.status})
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={checkInBusy}
+              onClick={() => void handleEmployeeCheckIn("PRESENT")}
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
+            >
+              <ClipboardCheck className="h-4 w-4" />
+              {checkInBusy ? "Checking in..." : "Check in now"}
+            </button>
+          )}
+          <Link
+            href="/tasks"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            All my tasks
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSickDayOpen(true)}
+          className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+        >
+          <Thermometer className="h-4 w-4 text-amber-300" aria-hidden="true" />
+          Someone out sick?
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setQuickMenuOpen((o) => !o)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            More options
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+          {quickMenuOpen && (
+            <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-[var(--border-subtle)] bg-white p-1.5 shadow-xl z-40 text-xs text-zinc-900">
+              <Link
+                href="/team?action=new"
+                onClick={() => setQuickMenuOpen(false)}
+                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-lavender-soft)]"
+              >
+                + Add team member
+              </Link>
+              <Link
+                href="/brands?action=new"
+                onClick={() => setQuickMenuOpen(false)}
+                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-lavender-soft)]"
+              >
+                + Add brand
+              </Link>
+              <Link
+                href="/tasks?action=new"
+                onClick={() => setQuickMenuOpen(false)}
+                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-lavender-soft)]"
+              >
+                + Assign task
+              </Link>
+              <Link
+                href="/conflicts"
+                onClick={() => setQuickMenuOpen(false)}
+                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-lavender-soft)]"
+              >
+                See what needs attention
+              </Link>
+            </div>
+          )}
+        </div>
+
+        <Link
+          href="/roster"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Build this month&apos;s schedule
+        </Link>
+      </div>
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, data?.employeeDashboard?.todayAttendance, checkInBusy, quickMenuOpen]);
+
   if (loading) {
     return (
       <div className="space-y-6">
-        <div className="h-9 w-72 animate-pulse rounded-xl bg-zinc-200" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <div
               key={i}
-              className="h-32 animate-pulse rounded-2xl border border-[#E9EBEA] bg-white"
+              className="h-32 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white"
             />
           ))}
         </div>
-        <div className="grid gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-8 h-72 animate-pulse rounded-2xl border border-[#E9EBEA] bg-white" />
-          <div className="lg:col-span-4 h-72 animate-pulse rounded-2xl border border-[#E9EBEA] bg-white" />
+        <div className="grid gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 h-72 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white" />
+          <div className="lg:col-span-5 h-72 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white" />
         </div>
       </div>
     );
@@ -356,9 +517,9 @@ export default function DashboardPage() {
         <div className="flex items-start gap-3">
           <Database className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
           <div>
-            <h1 className="text-lg font-semibold text-zinc-900">
-              Database Connection Required
-            </h1>
+            <p className="text-base font-semibold text-zinc-900">
+              We couldn&apos;t reach the database
+            </p>
             <p className="mt-1 text-sm text-zinc-600">{data.error}</p>
           </div>
         </div>
@@ -366,332 +527,362 @@ export default function DashboardPage() {
     );
   }
 
-  const todayDisplay = new Date().toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-
   // =========================================================================
-  // EMPLOYEE PERSONAL OVERVIEW
+  // EMPLOYEE PERSONAL DASHBOARD
   // =========================================================================
   if (viewMode === "EMPLOYEE") {
     const empDash = data?.employeeDashboard;
     const summary = data?.employeeSummary;
     const urgentTasks = empDash?.tasks.urgent ?? [];
-    const activeTasks = [
+    const unstartedUrgent = urgentTasks.find(
+      (t) => t.status === "NOT_STARTED" && !dismissedUrgentIds.includes(t.id)
+    );
+    const assignedToYou = [
       ...(empDash?.tasks.inProgress ?? []),
       ...(empDash?.tasks.upcoming ?? []),
       ...(empDash?.tasks.overdue ?? []),
     ].filter((t, idx, arr) => arr.findIndex((x) => x.id === t.id) === idx);
+    const monthAtt = empDash?.monthlyAttendanceSummary;
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-              Welcome back, {selectedEmployee?.name ?? "Team Member"}
-            </h1>
-            <p className="mt-1 text-sm text-zinc-500">
-              {summary?.podName ?? "Unassigned Pod"} · {todayDisplay} · Focus on today&apos;s priorities
-            </p>
-          </div>
+        <PageHeaderConfig
+          title={`Hi, ${selectedEmployee?.name ?? "there"}`}
+          subtitle={`${summary?.podName ?? "Team member"} · ${todayDisplay} · Your schedule, tasks and attendance`}
+          helpAnchor="overview"
+          actions={headerActions}
+        />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {empDash?.todayAttendance ? (
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#55D99A]/50 bg-[#55D99A]/15 px-3.5 py-2 text-xs font-semibold text-[#065F46]">
-                <CheckCircle2 className="h-4 w-4" />
-                Checked In: {empDash.todayAttendance.status}
-              </span>
-            ) : (
-              <button
-                type="button"
-                disabled={checkInBusy}
-                onClick={() => void handleEmployeeCheckIn("PRESENT")}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-              >
-                <ClipboardCheck className="h-4 w-4 text-[#55D99A]" />
-                {checkInBusy ? "Checking in..." : "Check In Today"}
-              </button>
-            )}
-            <Link
-              href="/tasks"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EBEA] bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              View All Tasks
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
+        {/* Urgent Task Pop-Up Modal on next visit until started */}
+        {unstartedUrgent && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Urgent task waiting for you"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <span className="inline-flex rounded-full bg-[var(--status-gap-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--status-gap-text)]">
+                    Urgent task assigned
+                  </span>
+                  <h2 className="mt-1.5 text-lg font-bold text-zinc-900">
+                    {unstartedUrgent.title}
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-600">
+                    {unstartedUrgent.brand?.name ?? "Operations"} · Assigned by{" "}
+                    {unstartedUrgent.createdByName}
+                    {unstartedUrgent.deadline
+                      ? ` · Due ${unstartedUrgent.deadline.slice(0, 10)}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDismissedUrgentIds((p) => [...p, unstartedUrgent.id])
+                  }
+                  className="rounded-full border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-[var(--bg-page)]"
+                >
+                  View later
+                </button>
+                <button
+                  type="button"
+                  disabled={startingTaskId === unstartedUrgent.id}
+                  onClick={() => void handleStartUrgentTask(unstartedUrgent.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-5 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  {startingTaskId === unstartedUrgent.id ? "Starting..." : "Start now"}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
 
         {actionMsg && (
-          <div className="rounded-xl border border-[#55D99A]/50 bg-[#55D99A]/15 px-4 py-2.5 text-sm text-[#065F46]">
+          <div className="rounded-2xl border border-emerald-200 bg-[var(--status-covered-bg)] px-4 py-3 text-sm font-medium text-[var(--status-covered-text)]">
             {actionMsg}
           </div>
         )}
 
-        {/* Prominent Urgent Task Alert Card */}
-        {urgentTasks.length > 0 && (
+        {/* Persistent Urgent Task Banner until started */}
+        {urgentTasks.some((t) => t.status === "NOT_STARTED") && (
           <section
-            aria-label="Urgent tasks"
+            aria-label="Urgent tasks waiting to start"
             className="rounded-2xl border border-red-200 bg-white p-5 shadow-xs"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600">
-                  <AlertTriangle className="h-5 w-5" />
+            {(() => {
+              const t = urgentTasks.find((x) => x.status === "NOT_STARTED")!;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]">
+                      <AlertTriangle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <span className="rounded-full bg-[var(--status-gap-bg)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--status-gap-text)]">
+                        Needs a quick start
+                      </span>
+                      <p className="mt-1 text-base font-bold text-zinc-900">{t.title}</p>
+                      <p className="text-xs text-zinc-600">
+                        {t.brand?.name ?? "Operations"}
+                        {t.deadline ? ` · Due ${t.deadline.slice(0, 10)}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={startingTaskId === t.id}
+                    onClick={() => void handleStartUrgentTask(t.id)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#1C1C21] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                  >
+                    <Play className="h-3.5 w-3.5 text-[var(--accent-lavender)]" />
+                    Start now
+                  </button>
                 </div>
-                <div>
-                  <span className="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
-                    URGENT TASK ASSIGNED ({urgentTasks.length})
-                  </span>
-                  <h2 className="mt-1 text-base font-semibold text-zinc-900">
-                    {urgentTasks[0].title}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-zinc-600">
-                    Brand: {urgentTasks[0].brand?.name ?? "Operations"} · Assigned by{" "}
-                    {urgentTasks[0].createdByName}
-                    {urgentTasks[0].deadline ? ` · Due ${urgentTasks[0].deadline.slice(0, 10)}` : ""}
-                  </p>
-                </div>
-              </div>
-              <Link
-                href={`/tasks?taskId=${urgentTasks[0].id}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
-              >
-                Open Urgent Task
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#55D99A]" />
-              </Link>
-            </div>
+              );
+            })()}
           </section>
         )}
 
-        {/* Clean 4 Employee KPI Cards */}
+        {/* 4 Colourful Summary Cards */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-            <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-              <span>Assigned Tasks</span>
-              <CheckSquare className="h-4 w-4 text-zinc-400" />
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-lavender-soft)] p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[#1C1C21]">
+              <span>Assigned to you</span>
+              <CheckSquare className="h-4 w-4" />
             </div>
-            <p className="mt-3 text-3xl font-bold text-zinc-900">
-              {activeTasks.length}
+            <p className="mt-3 text-3xl font-bold text-[#1C1C21]">
+              {assignedToYou.length}
             </p>
-            <div className="mt-2 flex items-center gap-2 text-xs">
-              <span className="rounded-full bg-[#B9A0F5]/20 px-2 py-0.5 font-medium text-[#4C1D95]">
-                {empDash?.tasks.inProgress.length ?? 0} in progress
-              </span>
-              {(empDash?.tasks.overdue.length ?? 0) > 0 && (
-                <span className="rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-700">
-                  {empDash?.tasks.overdue.length} overdue
-                </span>
-              )}
-            </div>
+            <p className="mt-1.5 text-xs text-zinc-700">
+              {empDash?.tasks.inProgress.length ?? 0} in progress ·{" "}
+              {empDash?.tasks.overdue.length ?? 0} past due
+            </p>
           </div>
 
-          <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-            <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-              <span>Today&apos;s Status</span>
-              <ClipboardCheck className="h-4 w-4 text-zinc-400" />
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+              <span>Today&apos;s attendance</span>
+              <ClipboardCheck className="h-4 w-4 text-emerald-600" />
             </div>
             <p className="mt-3 text-2xl font-bold text-zinc-900">
-              {empDash?.todayAttendance?.status ?? "Not Checked In"}
+              {empDash?.todayAttendance?.status === "PRESENT"
+                ? "Present"
+                : empDash?.todayAttendance?.status === "LATE"
+                ? "Late"
+                : "Not checked in"}
             </p>
-            <p className="mt-2 text-xs text-zinc-500">
-              Roster schedule:{" "}
-              <span className="font-semibold text-zinc-800">
-                {empDash?.todayRosterStatus ?? "Not generated"}
-              </span>
+            <p className="mt-1.5 text-xs text-zinc-500">
+              {monthAtt?.presentCount ?? 0} present · {monthAtt?.absentCount ?? 0} absent ·{" "}
+              {monthAtt?.leaveCount ?? 0} leave this month
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-            <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-              <span>My Brands</span>
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+              <span>Your brands</span>
               <Store className="h-4 w-4 text-zinc-400" />
             </div>
             <p className="mt-3 text-3xl font-bold text-zinc-900">
               {summary?.assignedBrandsCount ?? 0}
             </p>
-            <p className="mt-2 text-xs text-zinc-500">
-              {summary?.assignedProcessCount ?? 0} processes · Limit{" "}
-              {summary?.dailyWorkloadLimit ?? 5}/day
+            <p className="mt-1.5 text-xs text-zinc-500">
+              {summary?.assignedProcessCount ?? 0} processes · Daily cap{" "}
+              {summary?.dailyWorkloadLimit ?? 5}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-            <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-              <span>Comp-Offs & Leave</span>
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+              <span>Today&apos;s shift plan</span>
               <CalendarOff className="h-4 w-4 text-zinc-400" />
             </div>
-            <p className="mt-3 text-3xl font-bold text-zinc-900">
-              {summary?.availableCompOffsCount ?? 0}
-            </p>
+            <div className="mt-3">
+              {empDash?.todayRosterStatus ? (
+                <RosterStatusPill
+                  code={empDash.todayRosterStatus as RosterCode}
+                />
+              ) : (
+                <span className="text-sm font-semibold text-zinc-500">
+                  No schedule yet
+                </span>
+              )}
+            </div>
             <p className="mt-2 text-xs text-zinc-500">
-              Available comp-offs · {summary?.activeLeavesCount ?? 0} active leaves
+              {summary?.availableCompOffsCount ?? 0} comp-off credit(s) available
             </p>
           </div>
         </section>
 
-        {/* Two clean panels: My Active Work + Schedule & Feedback */}
-        <section className="grid gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-7 rounded-2xl border border-[#E9EBEA] bg-white p-6">
-            <div className="flex items-center justify-between pb-4 border-b border-[#E9EBEA]">
-              <div>
-                <h2 className="text-base font-semibold text-zinc-900">My Tasks</h2>
-                <p className="text-xs text-zinc-500">
-                  Update progress, report blockers, or log actual hours on the Tasks page.
-                </p>
-              </div>
-              <Link
-                href="/tasks"
-                className="text-xs font-semibold text-zinc-900 hover:underline"
-              >
-                Open Tasks →
-              </Link>
-            </div>
-
-            {activeTasks.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-500">
-                No active tasks assigned to you right now.
-              </p>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {activeTasks.slice(0, 5).map((task) => {
-                  const metrics = computeTaskDurationMetrics({
-                    status: task.status as
-                      | "NOT_STARTED"
-                      | "IN_PROGRESS"
-                      | "BLOCKED"
-                      | "UNDER_REVIEW"
-                      | "COMPLETED",
-                    estimatedMinutes: task.estimatedMinutes,
-                    actualMinutes: task.actualMinutes,
-                    remainingMinutes: task.remainingMinutes,
-                    deadline: task.deadline,
-                  });
-                  return (
-                    <Link
-                      key={task.id}
-                      href={`/tasks?taskId=${task.id}`}
-                      className="block rounded-xl border border-[#E9EBEA] p-3.5 hover:border-zinc-300 transition-colors"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-zinc-900">
-                          {task.title}
-                        </p>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            task.priority === "URGENT"
-                              ? "bg-red-50 text-red-700"
-                              : task.priority === "HIGH"
-                              ? "bg-amber-50 text-amber-800"
-                              : "bg-zinc-100 text-zinc-700"
-                          }`}
-                        >
-                          {task.priority}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-zinc-500">
-                        {task.brand?.name ?? "Internal"} · Est{" "}
-                        {formatMinutesAsHours(task.estimatedMinutes)} · Actual{" "}
-                        {formatMinutesAsHours(task.actualMinutes)}
-                        {task.deadline ? ` · Due ${task.deadline.slice(0, 10)}` : ""}
-                      </p>
-                      <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-zinc-100 flex">
-                        {metrics.isNotStarted ? (
-                          <div
-                            className="h-full bg-red-500"
-                            style={{ width: "100%" }}
-                            title="Not started"
-                          />
-                        ) : (
-                          <>
-                            <div
-                              className="h-full bg-[#55D99A]"
-                              style={{ width: `${metrics.plannedBarPercent}%` }}
-                            />
-                            {metrics.overrunBarPercent > 0 && (
-                              <div
-                                className="h-full bg-orange-500"
-                                style={{ width: `${metrics.overrunBarPercent}%` }}
-                              />
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-5 space-y-5">
-            {/* 7-day schedule */}
-            <div className="rounded-2xl border border-[#E9EBEA] bg-white p-6">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E9EBEA]">
-                <h2 className="text-base font-semibold text-zinc-900">
-                  Upcoming Schedule
-                </h2>
+        {/* Assigned To You + Attendance Mini-Calendar & Feedback */}
+        <section className="grid gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-7 space-y-6">
+            {/* Assigned to you */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
+              <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
+                <div>
+                  <h2 className="text-base font-bold text-zinc-900">Assigned to you</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    Tap any task to mark progress, report a blocker or log hours.
+                  </p>
+                </div>
                 <Link
-                  href="/leave"
-                  className="text-xs font-medium text-zinc-600 hover:text-zinc-900"
+                  href="/tasks"
+                  className="rounded-full bg-[var(--accent-lavender-soft)] px-3 py-1 text-xs font-semibold text-[#1C1C21]"
                 >
-                  Full Calendar →
+                  Open tasks
                 </Link>
               </div>
-              <div className="mt-3 space-y-2">
+
+              {assignedToYou.length === 0 ? (
+                <div className="py-10 text-center text-sm text-zinc-500">
+                  All caught up! No active tasks assigned right now.
+                </div>
+              ) : (
+                <div className="mt-4 space-y-3">
+                  {assignedToYou.slice(0, 5).map((task) => (
+                    <div
+                      key={task.id}
+                      className="rounded-2xl border border-[var(--border-subtle)] p-4 hover:border-zinc-300 transition-colors space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Link
+                          href={`/tasks?taskId=${task.id}`}
+                          className="text-sm font-bold text-zinc-900 hover:underline"
+                        >
+                          {task.title}
+                        </Link>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              task.priority === "URGENT"
+                                ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]"
+                                : task.priority === "HIGH"
+                                ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                                : "bg-zinc-100 text-zinc-700"
+                            }`}
+                          >
+                            {task.priority === "MEDIUM"
+                              ? "Normal"
+                              : task.priority.charAt(0) +
+                                task.priority.slice(1).toLowerCase()}
+                          </span>
+                          {task.status === "NOT_STARTED" && (
+                            <button
+                              type="button"
+                              disabled={startingTaskId === task.id}
+                              onClick={() => void handleStartUrgentTask(task.id)}
+                              className="rounded-full bg-[var(--accent-lavender)] px-3 py-1 text-[11px] font-bold text-[#1C1C21] hover:opacity-90"
+                            >
+                              I&apos;m working on this
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {task.brand?.name ?? "Operations"} · Planned{" "}
+                        {formatMinutesAsHours(task.estimatedMinutes)} · Logged{" "}
+                        {formatMinutesAsHours(task.actualMinutes)}
+                      </p>
+                      <TaskDurationChart
+                        status={task.status as "NOT_STARTED" | "IN_PROGRESS" | "BLOCKED" | "UNDER_REVIEW" | "COMPLETED"}
+                        estimatedMinutes={task.estimatedMinutes}
+                        actualMinutes={task.actualMinutes}
+                        remainingMinutes={task.remainingMinutes}
+                        startDate={task.startDate}
+                        deadline={task.deadline}
+                        compact
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Upcoming 7-Day Shift Plan */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
+              <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+                <h2 className="text-base font-bold text-zinc-900">
+                  Your next 7 days
+                </h2>
+                <Link
+                  href="/roster"
+                  className="text-xs font-semibold text-zinc-700 hover:underline"
+                >
+                  Full month →
+                </Link>
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {(empDash?.upcomingSchedule ?? []).map((day) => (
                   <div
                     key={day.date}
-                    className="flex items-center justify-between rounded-xl bg-[#F5F6F5] px-3 py-2 text-xs"
+                    className="flex items-center justify-between rounded-xl bg-[var(--bg-page)] px-3.5 py-2.5 text-xs"
                   >
-                    <span className="font-medium text-zinc-800">{day.date}</span>
-                    <div className="flex items-center gap-2">
+                    <div>
+                      <p className="font-semibold text-zinc-900">{day.date}</p>
                       {day.holidayName && (
-                        <span className="text-[11px] text-[#4C1D95]">
-                          {day.holidayName}
-                        </span>
+                        <p className="text-[11px] text-zinc-500">{day.holidayName}</p>
                       )}
-                      <span className="rounded-md bg-white border border-[#E9EBEA] px-2 py-0.5 font-semibold text-zinc-800">
-                        {day.rosterStatus ?? "—"}
-                      </span>
                     </div>
+                    {day.rosterStatus ? (
+                      <RosterStatusPill code={day.rosterStatus as RosterCode} />
+                    ) : (
+                      <span className="text-zinc-400">Not set</span>
+                    )}
                   </div>
                 ))}
               </div>
             </div>
+          </div>
 
-            {/* Recent Private Feedback */}
-            <div className="rounded-2xl border border-[#E9EBEA] bg-white p-6">
-              <div className="flex items-center gap-2 pb-3 border-b border-[#E9EBEA]">
+          <div className="lg:col-span-5 space-y-6">
+            {/* Compact Monthly Attendance Calendar (Separate from Roster) */}
+            <EmployeeCalendar
+              monthKey={monthAtt?.monthKey ?? attMonth}
+              onMonthChange={setAttMonth}
+              days={monthAtt?.days ?? []}
+              mode="attendance"
+              compact
+              title="This month's attendance"
+            />
+
+            {/* Private Feedback from Manager */}
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
+              <div className="flex items-center gap-2 pb-3 border-b border-[var(--border-subtle)]">
                 <MessageSquare className="h-4 w-4 text-zinc-500" />
-                <h2 className="text-base font-semibold text-zinc-900">
-                  Recent Manager Feedback
+                <h2 className="text-base font-bold text-zinc-900">
+                  Feedback from your manager
                 </h2>
               </div>
               {(empDash?.recentFeedback ?? []).length === 0 ? (
-                <p className="py-5 text-center text-xs text-zinc-500">
-                  No manager feedback recorded yet.
+                <p className="py-6 text-center text-xs text-zinc-500">
+                  No feedback notes shared yet.
                 </p>
               ) : (
                 <div className="mt-3 space-y-3">
-                  {(empDash?.recentFeedback ?? []).slice(0, 3).map((fb) => (
+                  {(empDash?.recentFeedback ?? []).slice(0, 4).map((fb) => (
                     <div
                       key={fb.id}
-                      className="rounded-xl border border-[#E9EBEA] p-3 text-xs"
+                      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/60 p-3.5 text-xs space-y-1"
                     >
-                      <div className="flex items-center justify-between">
-                        <p className="font-semibold text-zinc-900">{fb.title}</p>
-                        <span className="rounded-full bg-[#B9A0F5]/20 px-2 py-0.5 text-[10px] font-medium text-[#4C1D95]">
-                          {fb.category.replaceAll("_", " ")}
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-bold text-zinc-900">{fb.title}</p>
+                        <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1C21]">
+                          {mapFeedbackHumanLabel(fb.category)}
                         </span>
                       </div>
-                      <p className="mt-1 text-zinc-600">{fb.description}</p>
-                      <p className="mt-1.5 text-[11px] text-zinc-400">
+                      <p className="text-zinc-600 leading-relaxed">{fb.description}</p>
+                      <p className="text-[11px] text-zinc-400">
                         {fb.authorName} · {fb.feedbackDate.slice(0, 10)}
-                        {fb.rating ? ` · ★ ${fb.rating}/5` : ""}
                       </p>
                     </div>
                   ))}
@@ -705,7 +896,7 @@ export default function DashboardPage() {
   }
 
   // =========================================================================
-  // MANAGER OVERVIEW DASHBOARD (Screenshot-inspired calm enterprise design)
+  // MANAGER DASHBOARD
   // =========================================================================
   const ma = data?.managerAnalytics;
   const att = ma?.attendanceSummary;
@@ -715,7 +906,6 @@ export default function DashboardPage() {
     ...(ma?.podBreakdown ?? []).map((p) => p.totalEmployees)
   );
 
-  // Compute SVG donut arc dasharrays (circumference = 2 * pi * 52 = 326.7)
   const C = 326.72;
   const attTotal = Math.max(
     1,
@@ -727,202 +917,132 @@ export default function DashboardPage() {
       (att?.unmarked ?? 0)
   );
   const segPresent = ((att?.present ?? 0) / attTotal) * C;
-  const segUnmarked = (((att?.unmarked ?? 0) + (att?.late ?? 0) + (att?.halfDay ?? 0)) / attTotal) * C;
+  const segUnmarked =
+    (((att?.unmarked ?? 0) + (att?.late ?? 0) + (att?.halfDay ?? 0)) / attTotal) * C;
   const segLeave = ((att?.onApprovedLeave ?? 0) / attTotal) * C;
   const segAbsent = ((att?.absent ?? 0) / attTotal) * C;
 
+  const urgentCount =
+    (ma?.priorityAttention.urgentTasks.length ?? 0) +
+    (ma?.priorityAttention.overdueTasks.length ?? 0) +
+    highRisks.length;
+
   return (
     <div className="space-y-6">
-      {/* Greeting & Clean Action Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-            Welcome Back, Operations Manager
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Here&apos;s the latest overview of your workforce · {todayDisplay} · Roster{" "}
-            <span className="font-medium text-zinc-700">{selectedMonth}</span>
-          </p>
-        </div>
+      <PageHeaderConfig
+        title="Dashboard"
+        subtitle={`Overview for ${todayDisplay} · Active schedule month ${selectedMonth}`}
+        helpAnchor="overview"
+        actions={headerActions}
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setSickDayOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#E9EBEA] bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-          >
-            <Thermometer className="h-4 w-4 text-amber-600" aria-hidden="true" />
-            Sick Day Cover
-          </button>
-
-          {/* Grouped Quick Actions Dropdown */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setQuickMenuOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EBEA] bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Quick Add
-              <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
-            </button>
-            {quickMenuOpen && (
-              <div className="absolute right-0 mt-2 w-48 rounded-2xl border border-[#E9EBEA] bg-white p-1.5 shadow-xl z-30 text-xs">
-                <Link
-                  href="/team?action=new"
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 font-medium text-zinc-700 hover:bg-[#F5F6F5]"
-                >
-                  + Add Employee
-                </Link>
-                <Link
-                  href="/brands?action=new"
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 font-medium text-zinc-700 hover:bg-[#F5F6F5]"
-                >
-                  + Add Brand / Website
-                </Link>
-                <Link
-                  href="/tasks?action=new"
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 font-medium text-zinc-700 hover:bg-[#F5F6F5]"
-                >
-                  + Assign Task
-                </Link>
-                <Link
-                  href="/conflicts"
-                  onClick={() => setQuickMenuOpen(false)}
-                  className="block rounded-lg px-3 py-2 font-medium text-zinc-700 hover:bg-[#F5F6F5]"
-                >
-                  Review Conflicts
-                </Link>
-              </div>
-            )}
+      {/* 4 Colourful Summary Cards overlapping onto #F4F4F6 */}
+      <section aria-label="Today at a glance" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-lavender-soft)] p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#1C1C21]">
+            <span>Active team</span>
+            <Users className="h-4 w-4" />
           </div>
-
-          <Link
-            href="/roster"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800"
-          >
-            <Plus className="h-4 w-4 text-[#55D99A]" aria-hidden="true" />
-            Open Roster
-          </Link>
-        </div>
-      </div>
-
-      {/* 4 Focused KPI Cards matching screenshot simplicity */}
-      <section aria-label="Key workforce metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Total Workforce</span>
-            <Users className="h-4 w-4 text-zinc-400" />
-          </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900">
+          <p className="mt-3 text-3xl font-bold text-[#1C1C21]">
             {ma?.activeEmployees ?? data?.employeeCount ?? 0}
           </p>
-          <div className="mt-2.5 flex items-center justify-between text-xs">
-            <span className="text-zinc-500">Across {data?.podCount ?? 0} pods</span>
-            <span className="rounded-full bg-[#55D99A]/20 px-2.5 py-0.5 font-semibold text-[#065F46]">
-              {ma?.availableBandwidthCount ?? 0} with capacity
-            </span>
-          </div>
+          <p className="mt-2 text-xs text-zinc-700 font-medium">
+            {ma?.freeToAssignCount ?? ma?.availableBandwidthCount ?? 0} free to assign (&lt;70% load)
+          </p>
         </div>
 
-        <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Employees on Leave</span>
-            <CalendarOff className="h-4 w-4 text-zinc-400" />
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+            <span>Away today</span>
+            <CalendarOff className="h-4 w-4 text-amber-600" />
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900">
+          <p className="mt-3 text-3xl font-bold text-zinc-900">
             {ma?.employeesOnLeaveToday ?? 0}
           </p>
-          <div className="mt-2.5 flex items-center justify-between text-xs">
-            <span className="text-zinc-500">Approved today</span>
+          <div className="mt-2 flex items-center justify-between text-xs">
+            <span className="text-zinc-500">Approved time off</span>
             <Link
               href="/leave"
-              className="rounded-full bg-[#B9A0F5]/20 px-2.5 py-0.5 font-semibold text-[#4C1D95] hover:bg-[#B9A0F5]/30"
+              className="rounded-full bg-[var(--status-risk-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-risk-text)]"
             >
-              {data?.pendingLeaves ?? 0} pending
+              {data?.pendingLeaves ?? 0} waiting review
             </Link>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Active Brands</span>
-            <Store className="h-4 w-4 text-zinc-400" />
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+            <span>Brands covered</span>
+            <Store className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900">
+          <p className="mt-3 text-3xl font-bold text-zinc-900">
             {ma?.activeBrands ?? data?.brandCount ?? 0}
           </p>
-          <div className="mt-2.5 flex items-center justify-between text-xs">
+          <div className="mt-2 flex items-center justify-between text-xs">
             <span className="text-zinc-500">
-              {ma?.brandStatusBreakdown.ONGOING ?? 0} ongoing work
+              {data?.atRiskBrandCount ?? 0} need a backup
             </span>
             <StatusBadge
               status={(data?.todayGapsCount ?? 0) > 0 ? "gap" : "covered"}
               label={
                 (data?.todayGapsCount ?? 0) > 0
-                  ? `${data?.todayGapsCount} gaps`
-                  : "Covered"
+                  ? `${data?.todayGapsCount} nobody covering`
+                  : "All covered"
               }
             />
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E9EBEA] bg-white p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            <span>Open Tasks</span>
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-muted)]">
+            <span>Open tasks</span>
             <CheckSquare className="h-4 w-4 text-zinc-400" />
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-zinc-900">
+          <p className="mt-3 text-3xl font-bold text-zinc-900">
             {(ma?.taskCounts.ongoing ?? 0) + (ma?.taskCounts.pending ?? 0)}
           </p>
-          <div className="mt-2.5 flex items-center justify-between text-xs">
+          <div className="mt-2 flex items-center justify-between text-xs">
             <span className="text-zinc-500">
-              {ma?.taskCounts.completed ?? 0} completed
+              {ma?.taskCounts.completed ?? 0} done
             </span>
             {(ma?.taskCounts.overdue ?? 0) > 0 ? (
               <Link
                 href="/tasks"
-                className="rounded-full bg-red-50 px-2.5 py-0.5 font-semibold text-red-700"
+                className="rounded-full bg-[var(--status-gap-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-gap-text)]"
               >
-                {ma?.taskCounts.overdue} overdue
+                {ma?.taskCounts.overdue} past due
               </Link>
             ) : (
-              <span className="rounded-full bg-[#55D99A]/20 px-2.5 py-0.5 font-semibold text-[#065F46]">
-                On track
+              <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-covered-text)]">
+                On schedule
               </span>
             )}
           </div>
         </div>
       </section>
 
-      {/* Row 2: Workforce Pod Distribution + Pod Task & Brand Progress */}
-      <section className="grid gap-5 lg:grid-cols-12">
-        {/* Stacked Pod Headcount Card */}
-        <div className="lg:col-span-7 rounded-2xl border border-[#E9EBEA] bg-white p-6">
+      {/* Row 2: Pod Capacity + Brand & Task Progress */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-zinc-900">
-                Pod Workforce &amp; Capacity
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Live distribution of active specialists, brands, and today&apos;s leaves per pod
+              <h2 className="text-base font-bold text-zinc-900">Team by pod</h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                Active specialists, brands managed and people away today.
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs text-zinc-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#55D99A]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                 Active
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#B9A0F5]" />
+                <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent-lavender)]" />
                 Brands
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#111111]" />
-                Leave
+                <span className="h-2.5 w-2.5 rounded-full bg-[#1C1C21]" />
+                Away
               </span>
             </div>
           </div>
@@ -937,27 +1057,27 @@ export default function DashboardPage() {
                   <div className="w-full max-w-[84px] h-40 flex flex-col justify-end gap-1.5">
                     {pod.onLeaveCount > 0 && (
                       <div
-                        className="w-full rounded-lg bg-[#111111] transition-all"
+                        className="w-full rounded-lg bg-[#1C1C21]"
                         style={{ height: `${Math.max(12, leavePct)}%` }}
-                        title={`${pod.onLeaveCount} on leave`}
+                        title={`${pod.onLeaveCount} away`}
                       />
                     )}
                     <div
-                      className="w-full rounded-lg bg-[#B9A0F5] transition-all"
+                      className="w-full rounded-lg bg-[var(--accent-lavender)]"
                       style={{ height: `${Math.max(16, brandBar)}%` }}
                       title={`${pod.brandCount} brands`}
                     />
                     <div
-                      className="w-full rounded-xl bg-[#55D99A] transition-all flex items-end justify-center pb-2 text-xs font-bold text-[#065F46]"
+                      className="w-full rounded-2xl bg-emerald-300 flex items-end justify-center pb-2 text-xs font-bold text-[#065F46]"
                       style={{ height: `${Math.max(24, activePct)}%` }}
-                      title={`${pod.activeCount} active specialists`}
+                      title={`${pod.activeCount} active`}
                     >
                       {pod.activeCount}
                     </div>
                   </div>
-                  <p className="mt-3 text-xs font-semibold text-zinc-900">{pod.name}</p>
-                  <p className="text-[11px] text-zinc-500">
-                    {pod.totalEmployees} staff · {pod.brandCount} brands
+                  <p className="mt-3 text-xs font-bold text-zinc-900">{pod.name}</p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {pod.totalEmployees} people · {pod.brandCount} brands
                   </p>
                 </div>
               );
@@ -965,37 +1085,36 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Pod Task Completion & Brand Work Status Card */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#E9EBEA] bg-white p-6 flex flex-col justify-between">
+        <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-zinc-900">
-                Operations &amp; Brand Progress
+              <h2 className="text-base font-bold text-zinc-900">
+                Work progress by pod
               </h2>
               <Link
                 href="/brands"
-                aria-label="Open Brands"
-                className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E9EBEA] text-zinc-600 hover:bg-[#F5F6F5]"
+                aria-label="View all brands"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-zinc-600 hover:bg-[var(--bg-page)]"
               >
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-3.5">
               {(ma?.podBreakdown ?? []).slice(0, 3).map((pod) => (
                 <div
                   key={pod.id}
-                  className="rounded-xl border border-[#E9EBEA] bg-[#F5F6F5]/60 p-3.5"
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/60 p-3.5"
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-zinc-900">{pod.name}</span>
+                    <span className="font-bold text-zinc-900">{pod.name}</span>
                     <span className="font-semibold text-zinc-700">
                       {pod.completionRate}% ({pod.completedTasks}/{pod.totalTasks} tasks)
                     </span>
                   </div>
                   <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-zinc-200">
                     <div
-                      className="h-full rounded-full bg-[#55D99A] transition-all"
+                      className="h-full rounded-full bg-[var(--accent-lavender)] transition-all"
                       style={{ width: `${pod.completionRate}%` }}
                     />
                   </div>
@@ -1004,109 +1123,151 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Concise Brand Status Summary */}
-          <div className="mt-5 pt-4 border-t border-[#E9EBEA] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-zinc-500">Brand Lifecycle:</span>
+          <div className="mt-5 pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-[var(--text-muted)]">Brands:</span>
             <div className="flex flex-wrap gap-1.5">
-              <span className="rounded-full bg-[#55D99A]/20 px-2.5 py-0.5 font-medium text-[#065F46]">
-                {ma?.brandStatusBreakdown.ONGOING ?? 0} Ongoing
+              <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-covered-text)]">
+                {ma?.brandStatusBreakdown.ONGOING ?? 0} Work in progress
               </span>
-              <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-medium text-zinc-700">
-                {ma?.brandStatusBreakdown.NOT_STARTED ?? 0} Not Started
+              <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-semibold text-zinc-700">
+                {ma?.brandStatusBreakdown.NOT_STARTED ?? 0} Not started
               </span>
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800">
-                {ma?.brandStatusBreakdown.ON_HOLD ?? 0} Hold
-              </span>
-              <span className="rounded-full bg-[#B9A0F5]/20 px-2.5 py-0.5 font-medium text-[#4C1D95]">
-                {ma?.brandStatusBreakdown.COMPLETED ?? 0} Done
+              <span className="rounded-full bg-[var(--status-risk-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-risk-text)]">
+                {ma?.brandStatusBreakdown.ON_HOLD ?? 0} On hold
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Row 3: Tabbed Directory / Priority Attention / Activity + Attendance Donut */}
-      <section className="grid gap-5 lg:grid-cols-12">
-        <div className="lg:col-span-7 rounded-2xl border border-[#E9EBEA] bg-white p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E9EBEA]">
-            <div className="inline-flex rounded-xl bg-[#F5F6F5] p-1">
-              <button
-                type="button"
-                onClick={() => setBottomTab("directory")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  bottomTab === "directory"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-500 hover:text-zinc-900"
-                }`}
-              >
-                Employee Directory
-              </button>
+      {/* Row 3: Tabbed Needs Attention / Team / Recent Updates + Attendance Summary */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
+            <div className="inline-flex rounded-full bg-[var(--bg-page)] p-1">
               <button
                 type="button"
                 onClick={() => setBottomTab("attention")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   bottomTab === "attention"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-500 hover:text-zinc-900"
+                    ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                Priority Attention ({(ma?.priorityAttention.urgentTasks.length ?? 0) + (ma?.priorityAttention.overdueTasks.length ?? 0) + highRisks.length})
+                Needs attention ({urgentCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setBottomTab("directory")}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  bottomTab === "directory"
+                    ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                Who is free
               </button>
               <button
                 type="button"
                 onClick={() => setBottomTab("activity")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   bottomTab === "activity"
-                    ? "bg-white text-zinc-900 shadow-xs"
-                    : "text-zinc-500 hover:text-zinc-900"
+                    ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                Recent Activity
+                Recent updates
               </button>
             </div>
             <Link
               href={
-                bottomTab === "directory"
-                  ? "/team"
-                  : bottomTab === "attention"
+                bottomTab === "attention"
                   ? "/conflicts"
+                  : bottomTab === "directory"
+                  ? "/team"
                   : "/history"
               }
               className="text-xs font-semibold text-zinc-700 hover:text-zinc-900"
             >
-              View All →
+              See all →
             </Link>
           </div>
+
+          {bottomTab === "attention" && (
+            <div className="mt-4 space-y-2.5">
+              {(ma?.priorityAttention.urgentTasks ?? []).map((t) => (
+                <Link
+                  key={t.id}
+                  href={`/tasks?taskId=${t.id}`}
+                  className="flex items-center justify-between rounded-2xl border border-red-200 bg-[var(--status-gap-bg)]/50 px-4 py-3 text-xs hover:bg-[var(--status-gap-bg)]"
+                >
+                  <div>
+                    <p className="font-bold text-zinc-900">{t.title}</p>
+                    <p className="text-zinc-600">
+                      {t.brandName} · {t.assignees.join(", ") || "Unassigned"}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-red-100 px-2.5 py-0.5 font-bold text-red-700">
+                    Urgent
+                  </span>
+                </Link>
+              ))}
+              {(ma?.priorityAttention.overdueTasks ?? []).map((t) => (
+                <Link
+                  key={`od-${t.id}`}
+                  href={`/tasks?taskId=${t.id}`}
+                  className="flex items-center justify-between rounded-2xl border border-amber-200 bg-[var(--status-risk-bg)]/50 px-4 py-3 text-xs hover:bg-[var(--status-risk-bg)]"
+                >
+                  <div>
+                    <p className="font-bold text-zinc-900">{t.title}</p>
+                    <p className="text-zinc-600">
+                      Past due ({t.deadline}) · {t.brandName}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                    <Clock className="h-3.5 w-3.5" /> Past due
+                  </span>
+                </Link>
+              ))}
+              {highRisks.slice(0, 3).map((r) => (
+                <Link
+                  key={r.brandId}
+                  href="/brands"
+                  className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] px-4 py-3 text-xs hover:bg-[var(--bg-page)]"
+                >
+                  <div>
+                    <p className="font-bold text-zinc-900">{r.brandName}</p>
+                    <p className="text-zinc-600">{r.reasons[0]}</p>
+                  </div>
+                  <StatusBadge status="at_risk" label="No backup yet" />
+                </Link>
+              ))}
+              {urgentCount === 0 && (
+                <p className="py-6 text-center text-xs text-zinc-500">
+                  Everything looks healthy today. No urgent tasks or single-person risks.
+                </p>
+              )}
+            </div>
+          )}
 
           {bottomTab === "directory" && (
             <div className="mt-4 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E9EBEA] text-zinc-400 font-medium">
-                    <th scope="col" className="pb-2.5 pr-3">
-                      Employee
-                    </th>
-                    <th scope="col" className="pb-2.5 pr-3">
-                      Pod
-                    </th>
-                    <th scope="col" className="pb-2.5 pr-3">
-                      Role
-                    </th>
-                    <th scope="col" className="pb-2.5 pr-3">
-                      Bandwidth
-                    </th>
-                    <th scope="col" className="pb-2.5">
-                      Status
-                    </th>
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] font-semibold">
+                    <th scope="col" className="pb-2.5 pr-3">Person</th>
+                    <th scope="col" className="pb-2.5 pr-3">Pod</th>
+                    <th scope="col" className="pb-2.5 pr-3">Load</th>
+                    <th scope="col" className="pb-2.5">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E9EBEA]">
+                <tbody className="divide-y divide-[var(--border-subtle)]">
                   {(ma?.employeePreview ?? []).map((emp) => (
-                    <tr key={emp.id} className="hover:bg-[#F5F6F5]/60">
+                    <tr key={emp.id} className="hover:bg-[var(--bg-page)]/60">
                       <td className="py-3 pr-3">
                         <Link
                           href={`/team?employeeId=${emp.id}`}
-                          className="font-semibold text-zinc-900 hover:underline"
+                          className="font-bold text-zinc-900 hover:underline"
                         >
                           {emp.name}
                         </Link>
@@ -1117,12 +1278,14 @@ export default function DashboardPage() {
                         )}
                       </td>
                       <td className="py-3 pr-3 text-zinc-600">{emp.podName}</td>
-                      <td className="py-3 pr-3 text-zinc-600">{emp.roleTitle}</td>
-                      <td className="py-3 pr-3 text-zinc-700 font-medium">
+                      <td className="py-3 pr-3 text-zinc-700 font-semibold">
                         {emp.occupiedPercent}% used
                       </td>
                       <td className="py-3">
-                        <AvailabilityPill status={emp.availabilityStatus} />
+                        <AvailabilityPill
+                          status={emp.availabilityStatus}
+                          isFreeToAssign={emp.isFreeToAssign}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -1131,75 +1294,15 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {bottomTab === "attention" && (
-            <div className="mt-4 space-y-2.5">
-              {(ma?.priorityAttention.urgentTasks ?? []).map((t) => (
-                <Link
-                  key={t.id}
-                  href={`/tasks?taskId=${t.id}`}
-                  className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50/40 px-3.5 py-2.5 text-xs hover:bg-red-50"
-                >
-                  <div>
-                    <p className="font-semibold text-zinc-900">{t.title}</p>
-                    <p className="text-zinc-600">
-                      Urgent · {t.brandName} ·{" "}
-                      {t.assignees.join(", ") || "Unassigned"}
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700">
-                    URGENT
-                  </span>
-                </Link>
-              ))}
-              {(ma?.priorityAttention.overdueTasks ?? []).map((t) => (
-                <Link
-                  key={`od-${t.id}`}
-                  href={`/tasks?taskId=${t.id}`}
-                  className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/40 px-3.5 py-2.5 text-xs hover:bg-amber-50"
-                >
-                  <div>
-                    <p className="font-semibold text-zinc-900">{t.title}</p>
-                    <p className="text-zinc-600">
-                      Overdue (Due {t.deadline}) · {t.brandName}
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
-                    <Clock className="h-3.5 w-3.5" /> Overdue
-                  </span>
-                </Link>
-              ))}
-              {highRisks.slice(0, 3).map((r) => (
-                <Link
-                  key={r.brandId}
-                  href="/brands"
-                  className="flex items-center justify-between rounded-xl border border-[#E9EBEA] px-3.5 py-2.5 text-xs hover:bg-[#F5F6F5]"
-                >
-                  <div>
-                    <p className="font-semibold text-zinc-900">{r.brandName}</p>
-                    <p className="text-zinc-600">{r.reasons[0]}</p>
-                  </div>
-                  <StatusBadge status="at_risk" label="No Backup" />
-                </Link>
-              ))}
-              {(ma?.priorityAttention.urgentTasks.length ?? 0) === 0 &&
-                (ma?.priorityAttention.overdueTasks.length ?? 0) === 0 &&
-                highRisks.length === 0 && (
-                  <p className="py-6 text-center text-xs text-zinc-500">
-                    No urgent tasks, overdue items, or high staffing risks right now.
-                  </p>
-                )}
-            </div>
-          )}
-
           {bottomTab === "activity" && (
             <div className="mt-4 space-y-2.5">
               {(ma?.recentActivity ?? []).map((act) => (
                 <div
                   key={act.id}
-                  className="flex items-start justify-between gap-3 rounded-xl bg-[#F5F6F5] px-3.5 py-2.5 text-xs"
+                  className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--bg-page)] px-4 py-3 text-xs"
                 >
                   <div>
-                    <p className="font-medium text-zinc-900">{act.summary}</p>
+                    <p className="font-semibold text-zinc-900">{act.summary}</p>
                     <p className="mt-0.5 text-zinc-500">
                       {act.actorName} ({act.actorRole})
                     </p>
@@ -1213,21 +1316,21 @@ export default function DashboardPage() {
           )}
         </div>
 
-        {/* Attendance Donut Summary Card */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#E9EBEA] bg-white p-6 flex flex-col justify-between">
+        {/* Attendance Donut */}
+        <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-zinc-900">
-                Attendance Summary
+              <h2 className="text-base font-bold text-zinc-900">
+                Today&apos;s attendance
               </h2>
-              <p className="text-xs text-zinc-500">
-                Verified check-ins on {att?.date} (distinct from roster W)
+              <p className="text-xs text-[var(--text-muted)]">
+                Actual check-ins on {att?.date} (separate from shift plan)
               </p>
             </div>
             <Link
               href="/attendance"
               aria-label="Open Attendance"
-              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E9EBEA] text-zinc-600 hover:bg-[#F5F6F5]"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] text-zinc-600 hover:bg-[var(--bg-page)]"
             >
               <ArrowUpRight className="h-4 w-4" />
             </Link>
@@ -1239,29 +1342,20 @@ export default function DashboardPage() {
               height="148"
               viewBox="0 0 140 140"
               role="img"
-              aria-label="Today's attendance breakdown chart"
+              aria-label="Today's attendance breakdown"
             >
+              <circle cx="70" cy="70" r="52" fill="none" stroke="#F4F4F6" strokeWidth="18" />
               <circle
                 cx="70"
                 cy="70"
                 r="52"
                 fill="none"
-                stroke="#F5F6F5"
-                strokeWidth="18"
-              />
-              {/* Present (Mint) */}
-              <circle
-                cx="70"
-                cy="70"
-                r="52"
-                fill="none"
-                stroke="#55D99A"
+                stroke="#10B981"
                 strokeWidth="18"
                 strokeDasharray={`${segPresent} ${C}`}
                 strokeDashoffset="0"
                 transform="rotate(-90 70 70)"
               />
-              {/* Unmarked / Late / Half-day (Lavender) */}
               <circle
                 cx="70"
                 cy="70"
@@ -1273,19 +1367,17 @@ export default function DashboardPage() {
                 strokeDashoffset={-segPresent}
                 transform="rotate(-90 70 70)"
               />
-              {/* Approved Leave (Black) */}
               <circle
                 cx="70"
                 cy="70"
                 r="52"
                 fill="none"
-                stroke="#111111"
+                stroke="#1C1C21"
                 strokeWidth="18"
                 strokeDasharray={`${segLeave} ${C}`}
                 strokeDashoffset={-(segPresent + segUnmarked)}
                 transform="rotate(-90 70 70)"
               />
-              {/* Absent (Coral Red) */}
               <circle
                 cx="70"
                 cy="70"
@@ -1297,47 +1389,37 @@ export default function DashboardPage() {
                 strokeDashoffset={-(segPresent + segUnmarked + segLeave)}
                 transform="rotate(-90 70 70)"
               />
-              <text
-                x="70"
-                y="67"
-                textAnchor="middle"
-                className="fill-zinc-900 text-xl font-bold"
-              >
+              <text x="70" y="67" textAnchor="middle" className="fill-zinc-900 text-xl font-bold">
                 {att?.present ?? 0}
               </text>
-              <text
-                x="70"
-                y="84"
-                textAnchor="middle"
-                className="fill-zinc-500 text-[10px]"
-              >
-                Present
+              <text x="70" y="84" textAnchor="middle" className="fill-zinc-500 text-[10px]">
+                Checked in
               </text>
             </svg>
 
-            <div className="space-y-2.5 text-xs min-w-[150px]">
+            <div className="space-y-2.5 text-xs min-w-[155px]">
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-zinc-700">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#55D99A]" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                   Present
                 </span>
-                <span className="font-semibold text-zinc-900">{att?.present ?? 0}</span>
+                <span className="font-bold text-zinc-900">{att?.present ?? 0}</span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-zinc-700">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#B9A0F5]" />
-                  Unmarked / Late
+                  <span className="h-2.5 w-2.5 rounded-full bg-[var(--accent-lavender)]" />
+                  Not checked in / Late
                 </span>
-                <span className="font-semibold text-zinc-900">
+                <span className="font-bold text-zinc-900">
                   {(att?.unmarked ?? 0) + (att?.late ?? 0) + (att?.halfDay ?? 0)}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="inline-flex items-center gap-2 text-zinc-700">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#111111]" />
-                  Approved Leave
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#1C1C21]" />
+                  On leave
                 </span>
-                <span className="font-semibold text-zinc-900">
+                <span className="font-bold text-zinc-900">
                   {att?.onApprovedLeave ?? 0}
                 </span>
               </div>
@@ -1346,7 +1428,7 @@ export default function DashboardPage() {
                   <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
                   Absent
                 </span>
-                <span className="font-semibold text-zinc-900">{att?.absent ?? 0}</span>
+                <span className="font-bold text-zinc-900">{att?.absent ?? 0}</span>
               </div>
             </div>
           </div>

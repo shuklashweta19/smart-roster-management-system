@@ -9,6 +9,7 @@ export interface TaskDurationChartProps {
   estimatedMinutes: number;
   actualMinutes: number;
   remainingMinutes?: number | null;
+  startDate?: string | null;
   deadline?: string | null;
   compact?: boolean;
 }
@@ -18,6 +19,7 @@ export function TaskDurationChart({
   estimatedMinutes,
   actualMinutes,
   remainingMinutes,
+  startDate,
   deadline,
   compact = false,
 }: TaskDurationChartProps) {
@@ -26,78 +28,91 @@ export function TaskDurationChart({
     estimatedMinutes,
     actualMinutes,
     remainingMinutes,
+    startDate,
     deadline,
   });
 
+  const tooltipText = m.missedStartDate
+    ? `Not started yet (Start: ${m.startDateIso ?? "Today"}, Due: ${
+        m.deadlineIso ?? "No deadline"
+      }) · Planned: ${formatMinutesAsHours(m.estimatedMinutes)}`
+    : m.isNotStarted
+    ? `Scheduled to start ${m.startDateIso} (Due: ${
+        m.deadlineIso ?? "No deadline"
+      }) · Planned: ${formatMinutesAsHours(m.estimatedMinutes)}`
+    : `Start: ${m.startDateIso ?? "Not set"} · Due: ${
+        m.deadlineIso ?? "Not set"
+      } · Planned: ${formatMinutesAsHours(
+        m.estimatedMinutes
+      )} · Actual: ${formatMinutesAsHours(m.actualMinutes)}${
+        m.additionalMinutes > 0
+          ? ` (+${formatMinutesAsHours(m.additionalMinutes)} beyond plan)`
+          : ""
+      }`;
+
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5" title={tooltipText}>
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-3 text-zinc-600">
             <span>
-              Expected:{" "}
+              Planned:{" "}
               <strong className="text-zinc-900">
                 {formatMinutesAsHours(m.estimatedMinutes)}
               </strong>
             </span>
             <span>
-              Actual:{" "}
+              Logged:{" "}
               <strong className="text-zinc-900">
                 {formatMinutesAsHours(m.actualMinutes)}
               </strong>
             </span>
             {m.additionalMinutes > 0 && (
               <span className="font-semibold text-orange-700">
-                Additional overrun: +{formatMinutesAsHours(m.additionalMinutes)}
+                Extra time: +{formatMinutesAsHours(m.additionalMinutes)}
               </span>
             )}
             {m.remainingMinutes > 0 && !m.isNotStarted && status !== "COMPLETED" && (
               <span className="text-zinc-500">
-                Remaining: {formatMinutesAsHours(m.remainingMinutes)}
+                Left: {formatMinutesAsHours(m.remainingMinutes)}
               </span>
             )}
           </div>
-          {deadline && (
+          {m.deadlineIso && (
             <span
-              className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                 m.isOverdue
-                  ? "bg-red-50 text-red-700 border border-red-200"
-                  : "bg-[#F5F6F5] text-zinc-600 border border-[#E9EBEA]"
+                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border border-red-200"
+                  : "bg-[var(--bg-page)] text-zinc-600 border border-[var(--border-subtle)]"
               }`}
             >
-              {m.isOverdue ? `Overdue (${deadline.slice(0, 10)})` : `Due ${deadline.slice(0, 10)}`}
+              {m.isOverdue ? `Past due (${m.deadlineIso})` : `Due ${m.deadlineIso}`}
             </span>
           )}
         </div>
       )}
 
-      {/* Horizontal Duration Bar: Red = Not started, Green = Planned/Expected, Orange = Overrun */}
+      {/* Green = Planned duration, Orange = Time beyond plan, Red = Not started by start date */}
       <div
         className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100 flex"
         role="img"
-        aria-label={
-          m.isNotStarted
-            ? "Task not started"
-            : `Expected ${formatMinutesAsHours(m.estimatedMinutes)}, Actual ${formatMinutesAsHours(m.actualMinutes)}`
-        }
-        title={
-          m.isNotStarted
-            ? `Not Started · Expected ${formatMinutesAsHours(m.estimatedMinutes)}`
-            : `Planned: ${formatMinutesAsHours(m.plannedMinutesCovered)} · Overrun: ${formatMinutesAsHours(m.additionalMinutes)}`
-        }
+        aria-label={tooltipText}
+        title={tooltipText}
       >
-        {m.isNotStarted ? (
+        {m.missedStartDate ? (
           <div className="h-full w-full rounded-full bg-red-500" />
+        ) : m.isNotStarted ? (
+          <div className="h-full w-1/4 rounded-full bg-zinc-300" />
         ) : (
           <>
             <div
-              className="h-full bg-[#22C55E] transition-all"
-              style={{ width: `${Math.max(4, m.plannedBarPercent)}%` }}
+              className="h-full bg-emerald-500 transition-all"
+              style={{ width: `${Math.max(5, m.plannedBarPercent)}%` }}
             />
             {m.overrunBarPercent > 0 && (
               <div
                 className="h-full bg-orange-500 transition-all"
-                style={{ width: `${Math.max(4, m.overrunBarPercent)}%` }}
+                style={{ width: `${Math.max(5, m.overrunBarPercent)}%` }}
               />
             )}
           </>
@@ -105,25 +120,29 @@ export function TaskDurationChart({
       </div>
 
       {!compact && (
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-zinc-500">
-          {m.isNotStarted ? (
-            <span className="inline-flex items-center gap-1.5 text-red-700 font-medium">
-              <span className="h-2 w-2 rounded-full bg-red-500" />
-              Not Initiated (Expected {formatMinutesAsHours(m.estimatedMinutes)})
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              Planned ({formatMinutesAsHours(m.estimatedMinutes)})
             </span>
-          ) : (
-            <>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[#22C55E]" />
-                Planned Duration
+            {m.additionalMinutes > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-orange-700 font-medium">
+                <span className="h-2 w-2 rounded-full bg-orange-500" />
+                Extra taken (+{formatMinutesAsHours(m.additionalMinutes)})
               </span>
-              {m.additionalMinutes > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-orange-700 font-medium">
-                  <span className="h-2 w-2 rounded-full bg-orange-500" />
-                  Additional Overrun (+{formatMinutesAsHours(m.additionalMinutes)})
-                </span>
-              )}
-            </>
+            )}
+            {m.missedStartDate && (
+              <span className="inline-flex items-center gap-1.5 text-red-700 font-medium">
+                <span className="h-2 w-2 rounded-full bg-red-500" />
+                Not started by {m.startDateIso ?? "today"}
+              </span>
+            )}
+          </div>
+          {m.startDateIso && (
+            <span className="text-zinc-400">
+              {m.startDateIso} → {m.deadlineIso ?? "Open"}
+            </span>
           )}
         </div>
       )}

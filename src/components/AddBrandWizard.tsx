@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { X, ArrowRight, ArrowLeft, CheckCircle2, Globe } from "lucide-react";
 import { CALENDAR_TYPE_LABELS } from "@/lib/types";
+import type { TaskPriority } from "@prisma/client";
 
 interface PodOption {
   id: string;
@@ -26,6 +27,7 @@ interface BandwidthEmployee {
   dailyWorkloadLimit: number;
   remainingBandwidth: number;
   availablePercent: number;
+  isFreeToAssign: boolean;
   skills: Array<{ processId: string }>;
 }
 
@@ -47,15 +49,14 @@ export function AddBrandWizard({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Step 1: Basic Info
   const [name, setName] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [description, setDescription] = useState("");
   const [podId, setPodId] = useState("");
+  const [priority, setPriority] = useState<TaskPriority>("MEDIUM");
   const [contactName, setContactName] = useState("");
   const [contactChannel, setContactChannel] = useState("");
 
-  // Step 2: Operations
   const [selectedProcesses, setSelectedProcesses] = useState<
     Record<
       string,
@@ -76,6 +77,7 @@ export function AddBrandWizard({
       if (!active) return;
       setStep(1);
       setError(null);
+      setPriority("MEDIUM");
       const initial: typeof selectedProcesses = {};
       for (const p of processes) {
         initial[p.id] = {
@@ -129,6 +131,7 @@ export function AddBrandWizard({
           websiteUrl: websiteUrl.trim() || null,
           description: description.trim() || null,
           podId: podId || null,
+          priority,
           contactName: contactName.trim() || null,
           contactChannel: contactChannel.trim() || null,
           processAllocations,
@@ -136,7 +139,7 @@ export function AddBrandWizard({
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error ?? "Failed to create brand.");
+        setError(json.error ?? "Could not add brand.");
       } else {
         setName("");
         setWebsiteUrl("");
@@ -156,66 +159,62 @@ export function AddBrandWizard({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Add brand or website wizard"
+      aria-label="Add brand wizard"
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-[#E9EBEA] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-[#E9EBEA]">
+      <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">
           <div>
-            <h2 className="text-lg font-bold text-zinc-900">
-              Add Brand / Website
-            </h2>
-            <p className="text-xs text-zinc-500">
+            <h2 className="text-lg font-bold text-zinc-900">Add a brand</h2>
+            <p className="text-xs text-[var(--text-muted)]">
               Step {step} of 4 —{" "}
               {step === 1
-                ? "Basic Information"
+                ? "Basic details & priority"
                 : step === 2
-                ? "Operational Processes & Calendar"
+                ? "Processes & schedule rules"
                 : step === 3
-                ? "Employee Allocation (Qualified & Capacity Checked)"
-                : "Review & Confirm"}
+                ? "Assign people (Free to assign shown first)"
+                : "Review & save"}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close wizard"
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100"
+            className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Step Indicator */}
         <div className="mt-4 grid grid-cols-4 gap-2">
           {[1, 2, 3, 4].map((s) => (
             <div
               key={s}
               className={`h-1.5 rounded-full ${
-                s <= step ? "bg-[#55D99A]" : "bg-zinc-200"
+                s <= step ? "bg-[var(--accent-lavender)]" : "bg-zinc-200"
               }`}
             />
           ))}
         </div>
 
         {error && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+          <div className="mt-4 rounded-xl border border-red-200 bg-[var(--status-gap-bg)] px-3.5 py-2.5 text-xs text-[var(--status-gap-text)]">
             {error}
           </div>
         )}
 
-        {/* STEP 1: Basic Info */}
         {step === 1 && (
           <div className="mt-5 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  Brand Name <span className="text-red-600">*</span>
+                  Brand name <span className="text-red-600">*</span>
                 </label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., AuraGlow Botanicals"
-                  className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                  placeholder="e.g. AuraGlow Botanicals"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                 />
               </div>
               <div>
@@ -228,7 +227,7 @@ export function AddBrandWizard({
                     value={websiteUrl}
                     onChange={(e) => setWebsiteUrl(e.target.value)}
                     placeholder="https://example.com"
-                    className="w-full rounded-xl border border-[#E9EBEA] pl-9 pr-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] pl-9 pr-3 py-2 text-sm"
                   />
                 </div>
               </div>
@@ -236,26 +235,41 @@ export function AddBrandWizard({
 
             <div>
               <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                Brand Description <span className="text-zinc-400 font-normal">(Optional)</span>
+                Notes <span className="text-zinc-400 font-normal">(Optional)</span>
               </label>
               <textarea
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Brief note on category, tone, or key SLAs..."
-                className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                placeholder="Short summary for the team..."
+                className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
               />
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-4">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  Assigned Pod
+                  Priority
+                </label>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-white"
+                >
+                  <option value="URGENT">Urgent</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Normal</option>
+                  <option value="LOW">Low</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                  Pod
                 </label>
                 <select
                   value={podId}
                   onChange={(e) => setPodId(e.target.value)}
-                  className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm bg-white"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-white"
                 >
                   <option value="">No Pod</option>
                   {pods.map((p) => (
@@ -267,35 +281,34 @@ export function AddBrandWizard({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  Contact Name <span className="text-zinc-400 font-normal">(Optional)</span>
+                  Contact <span className="text-zinc-400 font-normal">(Optional)</span>
                 </label>
                 <input
                   value={contactName}
                   onChange={(e) => setContactName(e.target.value)}
-                  placeholder="Client founder / lead"
-                  className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                  placeholder="Founder / POC"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                 />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                  Contact Channel <span className="text-zinc-400 font-normal">(Optional)</span>
+                  Channel <span className="text-zinc-400 font-normal">(Optional)</span>
                 </label>
                 <input
                   value={contactChannel}
                   onChange={(e) => setContactChannel(e.target.value)}
-                  placeholder="Slack #brand / WhatsApp"
-                  className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                  placeholder="Slack #brand"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                 />
               </div>
             </div>
           </div>
         )}
 
-        {/* STEP 2: Operations */}
         {step === 2 && (
           <div className="mt-5 space-y-3">
             <p className="text-xs text-zinc-500">
-              Select the operational processes this brand runs and their operating calendar.
+              Choose which processes this brand uses and when they run.
             </p>
             {processes.map((proc) => {
               const cfg = selectedProcesses[proc.id];
@@ -304,7 +317,9 @@ export function AddBrandWizard({
                 <div
                   key={proc.id}
                   className={`rounded-2xl border p-3.5 transition-colors ${
-                    cfg.enabled ? "border-[#E9EBEA] bg-white" : "border-[#E9EBEA] bg-[#F5F6F5] opacity-70"
+                    cfg.enabled
+                      ? "border-[var(--border-subtle)] bg-white"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-page)] opacity-65"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -318,9 +333,9 @@ export function AddBrandWizard({
                             [proc.id]: { ...prev[proc.id], enabled: e.target.checked },
                           }))
                         }
-                        className="h-4 w-4 rounded accent-[#111111]"
+                        className="h-4 w-4 rounded"
                       />
-                      {proc.code} — {proc.name}
+                      {proc.name} ({proc.code})
                     </label>
 
                     {cfg.enabled && (
@@ -337,7 +352,7 @@ export function AddBrandWizard({
                               },
                             }))
                           }
-                          className="rounded-xl border border-[#E9EBEA] px-2.5 py-1.5 text-xs bg-white"
+                          className="rounded-full border border-[var(--border-subtle)] px-3 py-1.5 text-xs bg-white"
                         >
                           {Object.entries(CALENDAR_TYPE_LABELS).map(([k, lbl]) => (
                             <option key={k} value={k}>
@@ -345,7 +360,7 @@ export function AddBrandWizard({
                             </option>
                           ))}
                         </select>
-                        <label className="text-xs text-zinc-500">Min staff:</label>
+                        <label className="text-xs text-zinc-500">Min people:</label>
                         <input
                           type="number"
                           min={1}
@@ -360,7 +375,7 @@ export function AddBrandWizard({
                               },
                             }))
                           }
-                          className="w-16 rounded-xl border border-[#E9EBEA] px-2.5 py-1.5 text-xs"
+                          className="w-16 rounded-full border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-center"
                         />
                       </div>
                     )}
@@ -371,11 +386,10 @@ export function AddBrandWizard({
           </div>
         )}
 
-        {/* STEP 3: Employee Allocation */}
         {step === 3 && (
           <div className="mt-5 space-y-3">
             <p className="text-xs text-zinc-500">
-              Assign primary and backup specialists. Only active employees qualified for each process are listed, alongside their remaining capacity.
+              People <strong>Free to assign</strong> (&lt;70% loaded) are shown first. Anyone over their daily limit is blocked automatically.
             </p>
             {enabledList.map((proc) => {
               const cfg = selectedProcesses[proc.id];
@@ -385,15 +399,15 @@ export function AddBrandWizard({
               return (
                 <div
                   key={proc.id}
-                  className="rounded-2xl border border-[#E9EBEA] p-4 space-y-2.5"
+                  className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-2.5"
                 >
                   <p className="text-xs font-bold text-zinc-900">
-                    {proc.code} — {proc.name} (Weight {proc.defaultWorkloadWeight})
+                    {proc.name} ({proc.code}) · {proc.defaultWorkloadWeight} load unit
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                        Primary Specialist
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Primary person
                       </label>
                       <select
                         value={cfg.primaryId}
@@ -403,7 +417,7 @@ export function AddBrandWizard({
                             [proc.id]: { ...prev[proc.id], primaryId: e.target.value },
                           }))
                         }
-                        className="w-full rounded-xl border border-[#E9EBEA] px-2.5 py-2 text-xs bg-white"
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-2.5 py-2 text-xs bg-white"
                       >
                         <option value="">Assign later</option>
                         {qualified.map((e) => (
@@ -412,16 +426,19 @@ export function AddBrandWizard({
                             value={e.id}
                             disabled={e.remainingBandwidth < proc.defaultWorkloadWeight}
                           >
-                            {e.name} · {e.availablePercent}% free ({e.activeWorkload}/
+                            {e.isFreeToAssign ? "★ Free: " : ""}
+                            {e.name} ({e.availablePercent}% free · {e.activeWorkload}/
                             {e.dailyWorkloadLimit})
-                            {e.onApprovedLeave ? " [On Leave]" : ""}
+                            {e.remainingBandwidth < proc.defaultWorkloadWeight
+                              ? " [At limit]"
+                              : ""}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                        Named Backup
+                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                        Named backup
                       </label>
                       <select
                         value={cfg.backupId}
@@ -431,14 +448,15 @@ export function AddBrandWizard({
                             [proc.id]: { ...prev[proc.id], backupId: e.target.value },
                           }))
                         }
-                        className="w-full rounded-xl border border-[#E9EBEA] px-2.5 py-2 text-xs bg-white"
+                        className="w-full rounded-xl border border-[var(--border-subtle)] px-2.5 py-2 text-xs bg-white"
                       >
                         <option value="">No backup yet</option>
                         {qualified
                           .filter((e) => e.id !== cfg.primaryId)
                           .map((e) => (
                             <option key={e.id} value={e.id}>
-                              {e.name} · {e.availablePercent}% free
+                              {e.isFreeToAssign ? "★ Free: " : ""}
+                              {e.name} ({e.availablePercent}% free)
                             </option>
                           ))}
                       </select>
@@ -450,21 +468,22 @@ export function AddBrandWizard({
           </div>
         )}
 
-        {/* STEP 4: Review */}
         {step === 4 && (
           <div className="mt-5 space-y-4 text-xs">
-            <div className="rounded-2xl bg-[#F5F6F5] p-4 space-y-1.5">
-              <p className="text-sm font-bold text-zinc-900">{name}</p>
+            <div className="rounded-2xl bg-[var(--bg-page)] p-4 space-y-1.5">
+              <p className="text-sm font-bold text-zinc-900">
+                {name} ({priority === "MEDIUM" ? "Normal" : priority} priority)
+              </p>
               {websiteUrl && <p className="text-zinc-600">Website: {websiteUrl}</p>}
               {description && <p className="text-zinc-600">{description}</p>}
               <p className="text-zinc-500">
                 Pod: {pods.find((p) => p.id === podId)?.name ?? "None"} · Contact:{" "}
-                {contactName || "—"} ({contactChannel || "—"})
+                {contactName || "—"}
               </p>
             </div>
             <div className="space-y-2">
-              <p className="font-semibold text-zinc-900">
-                Enabled Processes ({enabledList.length})
+              <p className="font-bold text-zinc-900">
+                Processes ({enabledList.length})
               </p>
               {enabledList.map((p) => {
                 const cfg = selectedProcesses[p.id];
@@ -473,10 +492,10 @@ export function AddBrandWizard({
                 return (
                   <div
                     key={p.id}
-                    className="flex items-center justify-between rounded-xl border border-[#E9EBEA] px-3 py-2"
+                    className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] px-3 py-2"
                   >
                     <span className="font-medium text-zinc-800">
-                      {p.code} ({CALENDAR_TYPE_LABELS[cfg.calendarType]}, min {cfg.minStaff})
+                      {p.code} (Min {cfg.minStaff})
                     </span>
                     <span className="text-zinc-600">
                       Primary: {prim ?? "None"} · Backup: {bkp ?? "None"}
@@ -488,15 +507,14 @@ export function AddBrandWizard({
           </div>
         )}
 
-        {/* Footer Controls */}
-        <div className="mt-6 flex items-center justify-between pt-4 border-t border-[#E9EBEA]">
+        <div className="mt-6 flex items-center justify-between pt-4 border-t border-[var(--border-subtle)]">
           <button
             type="button"
             onClick={() => {
               if (step === 1) onClose();
               else setStep((s) => (s - 1) as typeof step);
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EBEA] px-4 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-[var(--bg-page)]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             {step === 1 ? "Cancel" : "Back"}
@@ -512,25 +530,25 @@ export function AddBrandWizard({
                   return;
                 }
                 if (step === 2 && enabledList.length === 0) {
-                  setError("Select at least one operational process.");
+                  setError("Choose at least one process.");
                   return;
                 }
                 setStep((s) => (s + 1) as typeof step);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-5 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
             >
-              Next Step
-              <ArrowRight className="h-3.5 w-3.5 text-[#55D99A]" />
+              Next
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           ) : (
             <button
               type="button"
               disabled={submitting}
               onClick={() => void handleSubmit()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#55D99A] px-5 py-2 text-xs font-bold text-[#111111] hover:bg-[#44c788] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-5 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
-              {submitting ? "Creating Brand..." : "Confirm & Create Brand"}
+              {submitting ? "Adding..." : "Save brand"}
             </button>
           )}
         </div>

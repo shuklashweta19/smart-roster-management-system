@@ -41,6 +41,7 @@ describe("computeEmployeeBandwidth", () => {
     expect(partial.occupiedPercent).toBe(60);
     expect(partial.availablePercent).toBe(40);
     expect(partial.remainingBandwidth).toBe(2);
+    expect(partial.isFreeToAssign).toBe(true); // 60% < 70%
 
     const open = computeEmployeeBandwidth({
       isActive: true,
@@ -117,18 +118,30 @@ describe("computeBrandWorkStatus", () => {
 });
 
 describe("computeTaskDurationMetrics", () => {
-  it("flags NOT_STARTED with 0 actual minutes as red not-started indicator", () => {
+  it("flags NOT_STARTED past startDate as missedStartDate, but not future startDate", () => {
     const res = computeTaskDurationMetrics({
       status: "NOT_STARTED",
       estimatedMinutes: 240,
       actualMinutes: 0,
+      startDate: "2026-12-10",
       deadline: "2026-12-20",
       todayIso: "2026-12-14",
     });
     expect(res.isNotStarted).toBe(true);
+    expect(res.missedStartDate).toBe(true);
     expect(res.plannedBarPercent).toBe(0);
     expect(res.overrunBarPercent).toBe(0);
     expect(res.isOverdue).toBe(false);
+
+    const futureTask = computeTaskDurationMetrics({
+      status: "NOT_STARTED",
+      estimatedMinutes: 120,
+      actualMinutes: 0,
+      startDate: "2026-12-20",
+      deadline: "2026-12-25",
+      todayIso: "2026-12-14",
+    });
+    expect(futureTask.missedStartDate).toBe(false);
   });
 
   it("splits planned green vs overrun orange bars when actual exceeds estimated", () => {

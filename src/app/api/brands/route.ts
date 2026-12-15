@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { computeBrandWorkStatus } from "@/lib/workforce";
-import { AssignmentType, BrandWorkStatus, CalendarType } from "@prisma/client";
+import { AssignmentType, BrandWorkStatus, CalendarType, TaskPriority } from "@prisma/client";
 
 export async function GET() {
   try {
@@ -116,6 +116,7 @@ export async function POST(req: Request) {
     const manualStatus = body.manualStatus
       ? (String(body.manualStatus) as BrandWorkStatus)
       : null;
+    const priority = (body.priority ?? "MEDIUM") as TaskPriority;
     const contactName = body.contactName ? String(body.contactName).trim() : null;
     const contactChannel = body.contactChannel ? String(body.contactChannel).trim() : null;
     const handoverTasks = body.handoverTasks ? String(body.handoverTasks).trim() : null;
@@ -225,6 +226,7 @@ export async function POST(req: Request) {
           description,
           podId,
           manualStatus,
+          priority,
           contactName,
           contactChannel,
           handoverTasks,

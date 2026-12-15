@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
+import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import {
   EmployeeCalendar,
   type EmployeeCalendarDayInfo,
@@ -374,59 +375,57 @@ export default function LeavePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Leave, Simulator &amp; Holidays
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {viewMode === "MANAGER"
-              ? "Simulate leave impact before approving, inspect safe/risky/blocked dates, and manage comp-offs & holidays."
-              : "Check leave-friendly dates, submit leave or comp-off requests, and view holidays."}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openLeaveModal}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-[#111111] px-3.5 py-2 text-sm font-medium text-white hover:bg-zinc-800"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Request Leave
-        </button>
-      </div>
+      <PageHeaderConfig
+        title="Leave"
+        subtitle={
+          viewMode === "MANAGER"
+            ? "Preview leave impact before approving and manage comp-offs & holidays."
+            : "Check safe days for time off, submit requests and view holidays."
+        }
+        helpAnchor="leave"
+        actions={
+          <button
+            type="button"
+            onClick={openLeaveModal}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Request time off
+          </button>
+        }
+      />
 
       {error && (
         <div
           role="alert"
-          className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          className="flex items-center justify-between rounded-2xl border border-red-200 bg-[var(--status-gap-bg)] px-4 py-3 text-sm text-[var(--status-gap-text)]"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={() => setError(null)}
             aria-label="Dismiss error"
-            className="rounded p-1 hover:bg-red-100"
+            className="rounded-full p-1 hover:bg-red-100"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3" role="tablist">
+      <div className="flex flex-wrap gap-2" role="tablist">
         <button
           type="button"
           role="tab"
           aria-selected={tab === "leaves"}
           onClick={() => setTab("leaves")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ${
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "leaves"
-              ? "bg-[#111111] text-white"
-              : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
           }`}
         >
-          <CalendarOff className="h-4 w-4" aria-hidden="true" />
-          Leave Requests ({visibleLeaves.length})
+          <CalendarOff className="h-3.5 w-3.5" aria-hidden="true" />
+          Requests ({visibleLeaves.length})
         </button>
         {viewMode === "MANAGER" && (
           <button
@@ -439,14 +438,14 @@ export default function LeavePage() {
                 setSimForm((prev) => ({ ...prev, employeeId: employees[0].id }));
               }
             }}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ${
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
               tab === "simulator"
-                ? "bg-[#111111] text-white"
-                : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+                ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
             }`}
           >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            What-If Simulator
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            Preview impact
           </button>
         )}
         <button
@@ -454,42 +453,42 @@ export default function LeavePage() {
           role="tab"
           aria-selected={tab === "calendar"}
           onClick={() => setTab("calendar")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ${
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "calendar"
-              ? "bg-[#111111] text-white"
-              : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
           }`}
         >
-          <CalendarDays className="h-4 w-4" aria-hidden="true" />
-          Leave-Friendly Calendar
+          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+          Schedule calendar
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={tab === "compoffs"}
           onClick={() => setTab("compoffs")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ${
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "compoffs"
-              ? "bg-[#111111] text-white"
-              : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
           }`}
         >
-          <Award className="h-4 w-4" aria-hidden="true" />
-          Comp-Off Credits ({visibleCompOffs.length})
+          <Award className="h-3.5 w-3.5" aria-hidden="true" />
+          Comp-offs ({visibleCompOffs.length})
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={tab === "holidays"}
           onClick={() => setTab("holidays")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium ${
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
             tab === "holidays"
-              ? "bg-[#111111] text-white"
-              : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+              ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+              : "bg-white text-zinc-700 border border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
           }`}
         >
-          <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-          Public Holidays ({holidays.length})
+          <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          Holidays ({holidays.length})
         </button>
       </div>
 

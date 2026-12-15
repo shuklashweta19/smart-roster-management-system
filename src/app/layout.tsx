@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { ViewModeProvider } from "@/components/ViewModeContext";
+import { PageHeaderProvider } from "@/components/PageHeaderContext";
 import { AppShell } from "@/components/AppShell";
 
 const inter = Inter({
@@ -10,9 +11,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "RosterOps — Smart Workforce & Roster Operations",
+  title: "RosterOps — Simple Team & Schedule Planner",
   description:
-    "Workforce operations platform for D2C teams: deterministic monthly roster planning, task tracking, bandwidth allocation, and attendance.",
+    "Plan shifts, track brand coverage, manage tasks and log daily attendance in plain English.",
 };
 
 export default function RootLayout({
@@ -22,9 +23,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
-      <body className="min-h-full bg-[#111111] text-[#111827]">
+      <body className="min-h-full bg-[var(--bg-page)] text-[var(--text-primary)]">
         <ViewModeProvider>
-          <AppShell>{children}</AppShell>
+          <PageHeaderProvider>
+            <AppShell>{children}</AppShell>
+          </PageHeaderProvider>
         </ViewModeProvider>
       </body>
     </html>

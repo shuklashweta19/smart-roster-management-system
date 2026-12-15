@@ -99,10 +99,19 @@ export async function GET(req: Request) {
       };
     });
 
+    results.sort((a, b) => {
+      if (a.isFreeToAssign !== b.isFreeToAssign) return a.isFreeToAssign ? -1 : 1;
+      if (a.occupiedPercent !== b.occupiedPercent) {
+        return a.occupiedPercent - b.occupiedPercent;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
     return NextResponse.json({
       date: formatDateISO(dateObj),
       employees: results,
       summary: {
+        freeToAssign: results.filter((r) => r.isFreeToAssign).length,
         available: results.filter((r) => r.availabilityStatus === "AVAILABLE").length,
         partiallyAvailable: results.filter(
           (r) => r.availabilityStatus === "PARTIALLY_AVAILABLE"

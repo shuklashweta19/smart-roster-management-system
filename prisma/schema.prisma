@@ -107,6 +107,7 @@ enum FeedbackCategory {
   TEAMWORK
   IMPROVEMENT_REQUIRED
   APPRECIATION
+  GENERAL
 }
 
 enum AttendanceStatus {
@@ -228,6 +229,7 @@ model Brand {
   pod            Pod?             @relation(fields: [podId], references: [id], onDelete: SetNull)
   isActive       Boolean          @default(true)
   manualStatus   BrandWorkStatus? // Optional override (e.g. ON_HOLD); otherwise derived from actual brand work
+  priority       TaskPriority     @default(MEDIUM) // URGENT, HIGH, MEDIUM (Normal), LOW
 
   // Editable handover notes for cover staff
   contactName    String?

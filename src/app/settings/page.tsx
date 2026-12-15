@@ -3,6 +3,7 @@
 import React from "react";
 import { ShieldCheck, UserCheck, CalendarRange, CheckCircle2 } from "lucide-react";
 import { useViewMode } from "@/components/ViewModeContext";
+import { PageHeaderConfig } from "@/components/PageHeaderContext";
 
 export default function SettingsPage() {
   const {
@@ -19,22 +20,17 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-          Workspace Settings
-        </h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Configure your active workspace role, acting employee account, and default roster month.
-        </p>
-      </div>
+      <PageHeaderConfig
+        title="Settings"
+        subtitle="Switch between Manager and Employee views or change your default month."
+        helpAnchor="settings"
+      />
 
-      <section className="rounded-2xl border border-[#E9EBEA] bg-white p-6 space-y-5">
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-5">
         <div>
-          <h2 className="text-base font-semibold text-zinc-900">
-            Role &amp; Workspace Mode
-          </h2>
-          <p className="mt-1 text-xs text-zinc-500">
-            Switch between Operations Manager (full administrative permissions) and Employee View (personal schedule, tasks, check-in, and private feedback).
+          <h2 className="text-base font-bold text-zinc-900">Workspace view</h2>
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
+            Try both roles at any time to preview how managers and specialists experience the workspace.
           </p>
         </div>
 
@@ -44,15 +40,15 @@ export default function SettingsPage() {
             onClick={() => setViewMode("MANAGER")}
             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-colors ${
               viewMode === "MANAGER"
-                ? "border-[#55D99A] bg-[#55D99A]/10"
-                : "border-[#E9EBEA] hover:bg-[#F5F6F5]"
+                ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)]"
+                : "border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
             }`}
           >
-            <ShieldCheck className="h-5 w-5 text-[#065F46] mt-0.5 shrink-0" />
+            <ShieldCheck className="h-5 w-5 text-[#1C1C21] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-semibold text-zinc-900">Operations Manager</p>
+              <p className="text-sm font-bold text-zinc-900">Manager view</p>
               <p className="mt-0.5 text-xs text-zinc-600">
-                Manage employees, pods, brands, generate rosters, review conflicts, and assign tasks.
+                Build schedules, manage pods &amp; brands, review gaps, assign tasks and send private feedback.
               </p>
             </div>
           </button>
@@ -62,15 +58,15 @@ export default function SettingsPage() {
             onClick={() => setViewMode("EMPLOYEE")}
             className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition-colors ${
               viewMode === "EMPLOYEE"
-                ? "border-[#B9A0F5] bg-[#B9A0F5]/15"
-                : "border-[#E9EBEA] hover:bg-[#F5F6F5]"
+                ? "border-[#1C1C21] bg-[var(--accent-lavender-soft)]"
+                : "border-[var(--border-subtle)] hover:bg-[var(--bg-page)]"
             }`}
           >
-            <UserCheck className="h-5 w-5 text-[#4C1D95] mt-0.5 shrink-0" />
+            <UserCheck className="h-5 w-5 text-[#1C1C21] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-semibold text-zinc-900">Employee View</p>
+              <p className="text-sm font-bold text-zinc-900">Employee view</p>
               <p className="mt-0.5 text-xs text-zinc-600">
-                Check in for attendance, update task progress, view schedule, request leave, and read feedback.
+                Check in daily, start assigned tasks, view your schedule calendar and read feedback.
               </p>
             </div>
           </button>
@@ -82,24 +78,24 @@ export default function SettingsPage() {
               htmlFor="settings-emp"
               className="block text-xs font-semibold text-zinc-700 mb-1.5"
             >
-              Acting Employee Profile (for Employee View)
+              Acting person (in Employee view)
             </label>
             <select
               id="settings-emp"
               value={selectedEmployeeId}
               onChange={(e) => setSelectedEmployeeId(e.target.value)}
-              className="w-full rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-sm text-zinc-900"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-sm text-zinc-900"
             >
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.employeeCode ? `${e.employeeCode} · ` : ""}
-                  {e.name} ({e.podName ?? "No Pod"})
+                  {e.name} ({e.podName ?? "No pod"})
                 </option>
               ))}
             </select>
             {selectedEmployee && (
               <p className="mt-1 text-[11px] text-zinc-500">
-                Currently selected: {selectedEmployee.name} · {selectedEmployee.roleTitle}
+                Active: {selectedEmployee.name} · {selectedEmployee.roleTitle}
               </p>
             )}
           </div>
@@ -109,7 +105,7 @@ export default function SettingsPage() {
               htmlFor="settings-month"
               className="block text-xs font-semibold text-zinc-700 mb-1.5"
             >
-              Default Workspace Roster Month
+              Default schedule month
             </label>
             <div className="flex items-center gap-2">
               <CalendarRange className="h-4 w-4 text-zinc-400" />
@@ -120,22 +116,22 @@ export default function SettingsPage() {
                 onChange={(e) => {
                   if (e.target.value) setSelectedMonth(e.target.value);
                 }}
-                className="w-full rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-sm text-zinc-900"
+                className="w-full rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-sm text-zinc-900"
               />
             </div>
           </div>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[#E9EBEA] bg-white p-6">
-        <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
-          <CheckCircle2 className="h-4 w-4 text-[#065F46]" />
-          <span>Active Scheduling &amp; Security Guarantees</span>
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
+        <div className="flex items-center gap-2 text-sm font-bold text-zinc-900">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <span>Built-in protections</span>
         </div>
         <ul className="mt-3 space-y-2 text-xs text-zinc-600 list-disc pl-5">
-          <li>Hard constraints (approved leave, daily workload limits, skill qualifications, min 1 weekly off) are strictly enforced.</li>
-          <li>Roster Status (W) and Attendance (Present/Absent/Late/Half-Day) remain strictly separated across tables and reports.</li>
-          <li>Employee private feedback is scoped solely to the recipient employee and authorized managers.</li>
+          <li>Approved leave, process training, daily workload limits and weekly rest rules are never silently skipped.</li>
+          <li>Daily check-ins and attendance stay completely separate from the planned schedule.</li>
+          <li>Private manager feedback is only visible to managers and the person it was written for.</li>
         </ul>
       </section>
     </div>

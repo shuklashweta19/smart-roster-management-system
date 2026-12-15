@@ -7,24 +7,28 @@ const STYLES: Record<
   { wrapper: string; Icon: typeof CheckCircle2; defaultLabel: string }
 > = {
   covered: {
-    wrapper: "bg-[#55D99A]/20 text-[#065F46] border-[#55D99A]/50",
+    wrapper:
+      "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-emerald-200",
     Icon: CheckCircle2,
     defaultLabel: "Covered",
   },
   at_risk: {
-    wrapper: "bg-amber-50 text-amber-800 border-amber-200",
+    wrapper:
+      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-amber-200",
     Icon: AlertTriangle,
-    defaultLabel: "At Risk",
+    defaultLabel: "At risk",
   },
   gap: {
-    wrapper: "bg-red-50 text-red-700 border-red-200",
+    wrapper:
+      "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-red-200",
     Icon: XCircle,
     defaultLabel: "Gap",
   },
   info: {
-    wrapper: "bg-[#F5F6F5] text-slate-700 border-[#E9EBEA]",
+    wrapper:
+      "bg-[var(--accent-lavender-soft)] text-[var(--accent-lavender-text)] border-[var(--accent-lavender)]/40",
     Icon: Info,
-    defaultLabel: "Info",
+    defaultLabel: "Note",
   },
 };
 
@@ -41,7 +45,7 @@ export function StatusBadge({
   const Icon = cfg.Icon;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cfg.wrapper} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${cfg.wrapper} ${className}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>{label ?? cfg.defaultLabel}</span>

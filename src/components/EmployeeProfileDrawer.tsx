@@ -96,6 +96,20 @@ interface BrandProcessOption {
   workloadWeight: number;
 }
 
+type DrawerTab =
+  | "overview"
+  | "skills"
+  | "brands"
+  | "tasks"
+  | "attendance"
+  | "feedback";
+
+function feedbackTypeLabel(cat: string) {
+  if (cat === "APPRECIATION") return "Praise";
+  if (cat === "IMPROVEMENT_REQUIRED") return "Improvement";
+  return "General";
+}
+
 export function EmployeeProfileDrawer({
   employee,
   fairnessScore,
@@ -106,16 +120,19 @@ export function EmployeeProfileDrawer({
   onDataChanged,
 }: {
   employee: TeamEmployeeRecord | null;
-  fairnessScore?: { fairnessScore: number; totalDaysWorked: number; weeklyOffsCount: number; extraDaysWorked: number } | null;
+  fairnessScore?: {
+    fairnessScore: number;
+    totalDaysWorked: number;
+    weeklyOffsCount: number;
+    extraDaysWorked: number;
+  } | null;
   isManager: boolean;
   onClose: () => void;
   onEdit: (emp: TeamEmployeeRecord) => void;
   onDelete: (emp: TeamEmployeeRecord) => void;
   onDataChanged: () => void;
 }) {
-  const [tab, setTab] = useState<"overview" | "work" | "history" | "feedback">(
-    "overview"
-  );
+  const [tab, setTab] = useState<DrawerTab>("overview");
   const [feedbacks, setFeedbacks] = useState<FeedbackItem[]>([]);
   const [leaves, setLeaves] = useState<LeaveItem[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRec[]>([]);
@@ -124,16 +141,15 @@ export function EmployeeProfileDrawer({
     null
   );
 
-  // Allocate brand-process form
   const [allocBpId, setAllocBpId] = useState("");
   const [allocType, setAllocType] = useState<"PRIMARY" | "BACKUP">("PRIMARY");
   const [allocBusy, setAllocBusy] = useState(false);
 
-  // Manager feedback form
   const [fbTitle, setFbTitle] = useState("");
   const [fbDesc, setFbDesc] = useState("");
-  const [fbCategory, setFbCategory] = useState<FeedbackCategory>("WORK_QUALITY");
-  const [fbRating, setFbRating] = useState<string>("5");
+  const [fbType, setFbType] = useState<"APPRECIATION" | "IMPROVEMENT_REQUIRED" | "GENERAL">(
+    "APPRECIATION"
+  );
   const [fbDate, setFbDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [fbBusy, setFbBusy] = useState(false);
 
@@ -229,9 +245,9 @@ export function EmployeeProfileDrawer({
       });
       const json = await res.json();
       if (!res.ok) {
-        setStatusMsg({ type: "err", text: json.error ?? "Allocation rejected." });
+        setStatusMsg({ type: "err", text: json.error ?? "Could not assign." });
       } else {
-        setStatusMsg({ type: "ok", text: "Brand-process allocated with validated capacity." });
+        setStatusMsg({ type: "ok", text: "Brand assigned within daily capacity." });
         setAllocBpId("");
         onDataChanged();
         await loadDrawerDetails();
@@ -256,16 +272,18 @@ export function EmployeeProfileDrawer({
           employeeId: employee.id,
           title: fbTitle.trim(),
           description: fbDesc.trim(),
-          category: fbCategory,
+          category: fbType,
           feedbackDate: fbDate,
-          rating: fbRating ? Number(fbRating) : null,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setStatusMsg({ type: "err", text: json.error ?? "Failed to save feedback." });
+        setStatusMsg({ type: "err", text: json.error ?? "Could not save feedback." });
       } else {
-        setStatusMsg({ type: "ok", text: "Private manager feedback recorded and employee notified." });
+        setStatusMsg({
+          type: "ok",
+          text: `Feedback sent privately to ${employee.name}.`,
+        });
         setFbTitle("");
         setFbDesc("");
         await loadDrawerDetails();
@@ -275,18 +293,27 @@ export function EmployeeProfileDrawer({
     }
   };
 
+  const TABS: Array<{ id: DrawerTab; label: string }> = [
+    { id: "overview", label: "Overview" },
+    { id: "skills", label: "Skills" },
+    { id: "brands", label: "Brands & Processes" },
+    { id: "tasks", label: "Tasks" },
+    { id: "attendance", label: "Attendance" },
+    { id: "feedback", label: `Feedback (${feedbacks.length})` },
+  ];
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/45"
       role="dialog"
       aria-modal="true"
-      aria-label={`Profile details for ${employee.name}`}
+      aria-label={`Profile for ${employee.name}`}
     >
-      <div className="w-full max-w-2xl bg-white h-full overflow-y-auto p-6 shadow-2xl border-l border-[#E9EBEA] space-y-5">
+      <div className="w-full max-w-2xl bg-white h-full overflow-y-auto p-6 shadow-2xl border-l border-[var(--border-subtle)] space-y-5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#E9EBEA]">
+        <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#111111] text-sm font-bold text-[#55D99A]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1C1C21] text-sm font-bold text-[var(--accent-lavender)]">
               {employee.name
                 .split(" ")
                 .map((p) => p[0])
@@ -298,19 +325,18 @@ export function EmployeeProfileDrawer({
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-zinc-900">{employee.name}</h2>
                 {employee.employeeCode && (
-                  <span className="rounded-md bg-[#F5F6F5] px-2 py-0.5 text-xs font-medium text-zinc-600">
+                  <span className="rounded-full bg-[var(--bg-page)] px-2.5 py-0.5 text-xs font-semibold text-zinc-600">
                     {employee.employeeCode}
                   </span>
                 )}
                 {employee.ledPod && (
-                  <span className="rounded-full bg-[#B9A0F5]/25 px-2.5 py-0.5 text-[11px] font-semibold text-[#4C1D95]">
-                    Pod Lead · {employee.ledPod.name}
+                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1C21]">
+                    Pod lead · {employee.ledPod.name}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                {employee.roleTitle} · {employee.pod?.name ?? "Unassigned Pod"} ·{" "}
-                {employee.email}
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                {employee.roleTitle} · {employee.pod?.name ?? "No Pod"} · {employee.email}
               </p>
             </div>
           </div>
@@ -318,43 +344,41 @@ export function EmployeeProfileDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close profile drawer"
-            className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+            aria-label="Close profile panel"
+            className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)] hover:text-zinc-900"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Manager Actions Strip */}
+        {/* Manager Quick Actions */}
         {isManager && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#F5F6F5] px-4 py-2.5">
-            <span className="text-xs font-semibold text-zinc-600">Manager Actions</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--bg-page)] px-4 py-2.5">
+            <span className="text-xs font-semibold text-zinc-600">Quick actions</span>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => onEdit(employee)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9EBEA] bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
               >
                 <Pencil className="h-3.5 w-3.5" />
-                Edit Profile
+                Edit details
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setTab("feedback");
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-3 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800"
+                onClick={() => setTab("feedback")}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-3.5 py-1.5 text-xs font-bold text-[#1C1C21] hover:opacity-90"
               >
-                <MessageSquarePlus className="h-3.5 w-3.5 text-[#55D99A]" />
-                Give Feedback
+                <MessageSquarePlus className="h-3.5 w-3.5" />
+                Give feedback
               </button>
               <button
                 type="button"
                 onClick={() => onDelete(employee)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Delete
+                Remove
               </button>
             </div>
           </div>
@@ -362,30 +386,27 @@ export function EmployeeProfileDrawer({
 
         {statusMsg && (
           <div
-            className={`rounded-xl border px-3.5 py-2 text-xs ${
+            className={`rounded-2xl border px-4 py-2.5 text-xs font-medium ${
               statusMsg.type === "ok"
-                ? "border-[#55D99A]/50 bg-[#55D99A]/15 text-[#065F46]"
-                : "border-red-200 bg-red-50 text-red-700"
+                ? "border-emerald-200 bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
+                : "border-red-200 bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]"
             }`}
           >
             {statusMsg.text}
           </div>
         )}
 
-        {/* Navigation Tabs inside Drawer */}
-        <div className="inline-flex flex-wrap rounded-xl bg-[#F5F6F5] p-1">
-          {[
-            { id: "overview", label: "Bandwidth & Skills" },
-            { id: "work", label: "Brands & Tasks" },
-            { id: "history", label: "Attendance & Leave" },
-            { id: "feedback", label: `Feedback (${feedbacks.length})` },
-          ].map((t) => (
+        {/* Exact 6 Pill Tabs */}
+        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[var(--bg-page)] p-1.5">
+          {TABS.map((t) => (
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                tab === t.id ? "bg-white text-zinc-900 shadow-xs" : "text-zinc-500"
+              onClick={() => setTab(t.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                tab === t.id
+                  ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                  : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
               {t.label}
@@ -393,17 +414,25 @@ export function EmployeeProfileDrawer({
           ))}
         </div>
 
-        {/* TAB 1: Bandwidth, Info & Skills */}
+        {/* 1. OVERVIEW */}
         {tab === "overview" && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {bw && (
-              <div className="rounded-2xl border border-[#E9EBEA] p-4 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-zinc-900">
-                    Workload &amp; Availability Bandwidth
+              <div className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-zinc-900">
+                    Current capacity &amp; availability
                   </span>
-                  <span className="font-semibold text-[#065F46]">
-                    Available: {bw.availablePercent}% · Occupied: {bw.occupiedPercent}%
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                      bw.isFreeToAssign
+                        ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
+                        : "bg-[var(--accent-lavender-soft)] text-[#1C1C21]"
+                    }`}
+                  >
+                    {bw.isFreeToAssign
+                      ? `Free to assign · ${bw.availablePercent}% free`
+                      : `${bw.availablePercent}% free · ${bw.occupiedPercent}% used`}
                   </span>
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
@@ -413,78 +442,111 @@ export function EmployeeProfileDrawer({
                         ? "bg-red-500"
                         : bw.occupiedPercent >= 70
                         ? "bg-amber-500"
-                        : "bg-[#55D99A]"
+                        : "bg-emerald-500"
                     }`}
                     style={{ width: `${Math.min(100, bw.occupiedPercent)}%` }}
                   />
                 </div>
                 <p className="text-xs text-zinc-500">
-                  Active workload: <strong>{bw.activeWorkload}</strong> /{" "}
-                  <strong>{bw.dailyWorkloadLimit}</strong> daily points · Remaining:{" "}
-                  <strong>{bw.remainingBandwidth}</strong> pts
+                  Used today: <strong>{bw.activeWorkload}</strong> of{" "}
+                  <strong>{bw.dailyWorkloadLimit}</strong> daily units · Remaining:{" "}
+                  <strong>{bw.remainingBandwidth}</strong> units
                 </p>
               </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
-              <div className="rounded-2xl border border-[#E9EBEA] p-4 space-y-1.5">
-                <p className="font-semibold text-zinc-900">Details &amp; Schedule Rules</p>
-                <p className="text-zinc-600">Phone: {employee.phone ?? "—"}</p>
+              <div className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-1.5">
+                <p className="font-bold text-zinc-900">Contact &amp; schedule</p>
+                <p className="text-zinc-600">Phone: {employee.phone ?? "Not added"}</p>
                 <p className="text-zinc-600">
-                  Joining Date: {employee.joiningDate ? employee.joiningDate.slice(0, 10) : "—"}
+                  Joined: {employee.joiningDate ? employee.joiningDate.slice(0, 10) : "—"}
                 </p>
                 <p className="text-zinc-600">
-                  Weekly Off: {WEEKLY_OFF_MODE_LABELS[employee.weeklyOffMode]} (
+                  Weekly rest: {WEEKLY_OFF_MODE_LABELS[employee.weeklyOffMode]} (
                   {employee.weeklyOffCount}/wk ·{" "}
-                  {employee.preferredOffDays.map((d) => DAY_NAMES[d]).join(", ") || "Flex"})
+                  {employee.preferredOffDays.map((d) => DAY_NAMES[d]).join(", ") || "Flexible"})
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-[#E9EBEA] p-4 space-y-2">
-                <p className="font-semibold text-zinc-900">Process Qualifications</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {employee.skills.map((s) => (
-                    <span
-                      key={s.processId}
-                      className="rounded-full bg-[#F5F6F5] border border-[#E9EBEA] px-2.5 py-0.5 text-[11px] font-medium text-zinc-800"
-                    >
-                      {s.process.code} ({s.proficiency})
-                    </span>
-                  ))}
-                </div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-2">
+                <p className="font-bold text-zinc-900">Fairness &amp; status</p>
+                <p className="text-zinc-600">
+                  Account status:{" "}
+                  <strong className="text-zinc-900">
+                    {employee.isActive ? "Active" : "Inactive"}
+                  </strong>
+                </p>
                 {fairnessScore && (
-                  <div className="pt-2 border-t border-[#E9EBEA] flex items-center gap-2 text-xs text-zinc-700">
-                    <Award className="h-4 w-4 text-[#065F46]" />
+                  <div className="flex items-center gap-2 text-zinc-700">
+                    <Award className="h-4 w-4 text-emerald-600" />
                     <span>
-                      Fairness Score: <strong>{fairnessScore.fairnessScore}/100</strong> ·{" "}
-                      {fairnessScore.weeklyOffsCount} WOs · {fairnessScore.totalDaysWorked} W
+                      Fairness score: <strong>{fairnessScore.fairnessScore}/100</strong> (
+                      {fairnessScore.weeklyOffsCount} days off ·{" "}
+                      {fairnessScore.totalDaysWorked} working days)
                     </span>
                   </div>
                 )}
               </div>
             </div>
+          </div>
+        )}
 
-            {/* Validated Brand Allocation */}
+        {/* 2. SKILLS */}
+        {tab === "skills" && (
+          <div className="rounded-2xl border border-[var(--border-subtle)] p-4 space-y-3 text-xs">
+            <p className="font-bold text-zinc-900">
+              Trained processes ({employee.skills.length})
+            </p>
+            <p className="text-zinc-500">
+              {employee.name} can only be assigned to brands running these processes.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {employee.skills.map((s) => (
+                <div
+                  key={s.processId}
+                  className="flex items-center justify-between rounded-xl bg-[var(--bg-page)] px-3.5 py-2.5"
+                >
+                  <div>
+                    <p className="font-bold text-zinc-900">{s.process.name}</p>
+                    <p className="text-[11px] text-zinc-500">{s.process.code}</p>
+                  </div>
+                  <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 font-semibold text-[#1C1C21]">
+                    {s.proficiency === "LEAD"
+                      ? "Lead"
+                      : s.proficiency === "EXPERT"
+                      ? "Expert"
+                      : "Trained"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 3. BRANDS & PROCESSES */}
+        {tab === "brands" && (
+          <div className="space-y-4 text-xs">
             {isManager && (
               <form
                 onSubmit={handleAllocate}
-                className="rounded-2xl border border-[#E9EBEA] p-4 space-y-3"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/60 p-4 space-y-3"
               >
-                <p className="text-xs font-semibold text-zinc-900">
-                  Allocate Brand-Process (Validated Capacity &amp; Skill Check)
+                <p className="font-bold text-zinc-900">
+                  Assign to a brand (capacity checked)
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <select
                     value={allocBpId}
                     onChange={(e) => setAllocBpId(e.target.value)}
-                    className="flex-1 min-w-[200px] rounded-xl border border-[#E9EBEA] px-3 py-2 text-xs bg-white"
+                    className="flex-1 min-w-[200px] rounded-full border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
                   >
                     <option value="">
-                      Select qualified brand-process ({eligibleBpOptions.length} eligible)...
+                      Choose qualified brand ({eligibleBpOptions.length} open)...
                     </option>
                     {eligibleBpOptions.map((bp) => (
                       <option key={bp.id} value={bp.id}>
-                        {bp.brandName} · {bp.processCode} (Weight {bp.workloadWeight})
+                        {bp.brandName} · {bp.processCode} (+{bp.workloadWeight} unit)
                       </option>
                     ))}
                   </select>
@@ -493,7 +555,7 @@ export function EmployeeProfileDrawer({
                     onChange={(e) =>
                       setAllocType(e.target.value as "PRIMARY" | "BACKUP")
                     }
-                    className="rounded-xl border border-[#E9EBEA] px-3 py-2 text-xs bg-white"
+                    className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
                   >
                     <option value="PRIMARY">Primary</option>
                     <option value="BACKUP">Backup</option>
@@ -501,95 +563,93 @@ export function EmployeeProfileDrawer({
                   <button
                     type="submit"
                     disabled={!allocBpId || allocBusy}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#111111] px-3.5 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90 disabled:opacity-50"
                   >
-                    <Plus className="h-3.5 w-3.5 text-[#55D99A]" />
-                    Allocate
+                    <Plus className="h-3.5 w-3.5" />
+                    Assign
                   </button>
                 </div>
               </form>
             )}
+
+            {employee.assignments.length === 0 ? (
+              <p className="text-zinc-500">Not assigned to any brands yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {employee.assignments.map((a, i) => (
+                  <div
+                    key={`${a.brandProcess.id}-${i}`}
+                    className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] px-4 py-3"
+                  >
+                    <span className="font-semibold text-zinc-900">
+                      {a.brandProcess.brand.name} · {a.brandProcess.process.name}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        a.assignmentType === "PRIMARY"
+                          ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
+                          : "bg-[var(--accent-lavender-soft)] text-[#1C1C21]"
+                      }`}
+                    >
+                      {a.assignmentType === "PRIMARY" ? "Primary" : "Backup"} (
+                      {a.brandProcess.workloadWeight}u)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* TAB 2: Assigned Brands & Active Tasks */}
-        {tab === "work" && (
-          <div className="space-y-4 text-xs">
-            <div>
-              <h3 className="font-semibold text-zinc-900 mb-2">
-                Assigned Brands &amp; Processes ({employee.assignments.length})
-              </h3>
-              {employee.assignments.length === 0 ? (
-                <p className="text-zinc-500">No brand processes assigned yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {employee.assignments.map((a, i) => (
-                    <div
-                      key={`${a.brandProcess.id}-${i}`}
-                      className="flex items-center justify-between rounded-xl border border-[#E9EBEA] px-3.5 py-2.5"
-                    >
-                      <span className="font-medium text-zinc-900">
-                        {a.brandProcess.brand.name} · {a.brandProcess.process.code}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          a.assignmentType === "PRIMARY"
-                            ? "bg-[#55D99A]/20 text-[#065F46]"
-                            : "bg-[#B9A0F5]/20 text-[#4C1D95]"
-                        }`}
-                      >
-                        {a.assignmentType} (w={a.brandProcess.workloadWeight})
-                      </span>
-                    </div>
-                  ))}
+        {/* 4. TASKS */}
+        {tab === "tasks" && (
+          <div className="space-y-2.5 text-xs">
+            {(employee.taskAssignments ?? []).length === 0 ? (
+              <p className="py-6 text-center text-zinc-500">
+                No open tasks assigned to {employee.name}.
+              </p>
+            ) : (
+              employee.taskAssignments?.map(({ task }) => (
+                <div
+                  key={task.id}
+                  className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] px-4 py-3"
+                >
+                  <div>
+                    <p className="font-bold text-zinc-900">{task.title}</p>
+                    <p className="text-zinc-500">
+                      {task.deadline ? `Due ${task.deadline.slice(0, 10)}` : "Open timeline"}
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[var(--bg-page)] px-2.5 py-1 font-semibold text-zinc-700">
+                    {task.status.replaceAll("_", " ")}
+                  </span>
                 </div>
-              )}
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-zinc-900 mb-2">
-                Current Active Tasks ({employee.taskAssignments?.length ?? 0})
-              </h3>
-              {(employee.taskAssignments ?? []).length === 0 ? (
-                <p className="text-zinc-500">No active tasks currently assigned.</p>
-              ) : (
-                <div className="space-y-2">
-                  {employee.taskAssignments?.map(({ task }) => (
-                    <div
-                      key={task.id}
-                      className="flex items-center justify-between rounded-xl bg-[#F5F6F5] px-3.5 py-2.5"
-                    >
-                      <span className="font-medium text-zinc-900">{task.title}</span>
-                      <span className="text-zinc-600">
-                        {task.priority} · {task.status.replaceAll("_", " ")}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+              ))
+            )}
           </div>
         )}
 
-        {/* TAB 3: Attendance & Leave History */}
-        {tab === "history" && (
+        {/* 5. ATTENDANCE */}
+        {tab === "attendance" && (
           <div className="space-y-4 text-xs">
             <div>
-              <h3 className="font-semibold text-zinc-900 mb-2 inline-flex items-center gap-1.5">
+              <h3 className="font-bold text-zinc-900 mb-2 inline-flex items-center gap-1.5">
                 <ClipboardCheck className="h-4 w-4 text-zinc-500" />
-                Recent Attendance Records ({attendance.length})
+                Recent check-ins ({attendance.length})
               </h3>
               {attendance.length === 0 ? (
                 <p className="text-zinc-500">No attendance check-ins recorded this month.</p>
               ) : (
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {attendance.slice(0, 10).map((r) => (
+                  {attendance.slice(0, 12).map((r) => (
                     <div
                       key={r.id}
-                      className="flex items-center justify-between rounded-xl border border-[#E9EBEA] px-3 py-2"
+                      className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] px-3 py-2"
                     >
-                      <span className="font-medium text-zinc-800">{r.date.slice(0, 10)}</span>
-                      <span className="rounded-full bg-[#55D99A]/20 px-2 py-0.5 font-semibold text-[#065F46]">
+                      <span className="font-medium text-zinc-800">
+                        {r.date.slice(0, 10)}
+                      </span>
+                      <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 font-semibold text-[var(--status-covered-text)]">
                         {r.status}
                       </span>
                     </div>
@@ -599,23 +659,23 @@ export function EmployeeProfileDrawer({
             </div>
 
             <div>
-              <h3 className="font-semibold text-zinc-900 mb-2 inline-flex items-center gap-1.5">
+              <h3 className="font-bold text-zinc-900 mb-2 inline-flex items-center gap-1.5">
                 <CalendarOff className="h-4 w-4 text-zinc-500" />
-                Leave History ({leaves.length})
+                Leave requests ({leaves.length})
               </h3>
               {leaves.length === 0 ? (
-                <p className="text-zinc-500">No leave requests on record.</p>
+                <p className="text-zinc-500">No leave requests on file.</p>
               ) : (
                 <div className="space-y-2">
                   {leaves.map((l) => (
                     <div
                       key={l.id}
-                      className="flex items-center justify-between rounded-xl bg-[#F5F6F5] px-3.5 py-2"
+                      className="flex items-center justify-between rounded-xl bg-[var(--bg-page)] px-3.5 py-2.5"
                     >
                       <span>
                         {l.startDate.slice(0, 10)} → {l.endDate.slice(0, 10)} ({l.leaveType})
                       </span>
-                      <span className="font-semibold text-zinc-800">{l.status}</span>
+                      <span className="font-bold text-zinc-800">{l.status}</span>
                     </div>
                   ))}
                 </div>
@@ -624,78 +684,73 @@ export function EmployeeProfileDrawer({
           </div>
         )}
 
-        {/* TAB 4: Private Manager-to-Employee Feedback */}
+        {/* 6. FEEDBACK */}
         {tab === "feedback" && (
           <div className="space-y-4">
             {isManager && (
               <form
                 onSubmit={handleSubmitFeedback}
-                className="rounded-2xl border border-[#E9EBEA] bg-[#F5F6F5]/60 p-4 space-y-3"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/70 p-4 space-y-3"
               >
-                <p className="text-xs font-semibold text-zinc-900">
-                  Add Private Manager Feedback (Visible only to Manager &amp; {employee.name})
+                <p className="text-xs font-bold text-zinc-900">
+                  Give private feedback (shown on {employee.name}&apos;s dashboard)
                 </p>
+
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: "APPRECIATION" as const, label: "Praise" },
+                    { id: "IMPROVEMENT_REQUIRED" as const, label: "Improvement" },
+                    { id: "GENERAL" as const, label: "General" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFbType(opt.id)}
+                      className={`rounded-full px-3.5 py-1 text-xs font-semibold border transition-colors ${
+                        fbType === opt.id
+                          ? "bg-[var(--accent-lavender)] text-[#1C1C21] border-transparent"
+                          : "bg-white text-zinc-600 border-[var(--border-subtle)]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="grid gap-3 sm:grid-cols-2">
                   <input
                     required
                     value={fbTitle}
                     onChange={(e) => setFbTitle(e.target.value)}
-                    placeholder="Feedback title..."
-                    className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-xs"
+                    placeholder="Short headline..."
+                    className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
                   />
-                  <select
-                    value={fbCategory}
-                    onChange={(e) =>
-                      setFbCategory(e.target.value as FeedbackCategory)
-                    }
-                    className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="WORK_QUALITY">Work Quality</option>
-                    <option value="TIMELINESS">Timeliness</option>
-                    <option value="COMMUNICATION">Communication</option>
-                    <option value="OWNERSHIP">Ownership</option>
-                    <option value="TEAMWORK">Teamwork</option>
-                    <option value="IMPROVEMENT_REQUIRED">Improvement Required</option>
-                    <option value="APPRECIATION">Appreciation</option>
-                  </select>
+                  <input
+                    type="date"
+                    aria-label="Feedback date"
+                    value={fbDate}
+                    onChange={(e) => setFbDate(e.target.value)}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
+                  />
                 </div>
+
                 <textarea
                   required
                   rows={2}
                   value={fbDesc}
                   onChange={(e) => setFbDesc(e.target.value)}
-                  placeholder="Write constructive feedback..."
-                  className="w-full rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-xs"
+                  placeholder="Write your note..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs">
-                    <label className="text-zinc-600">Date:</label>
-                    <input
-                      type="date"
-                      value={fbDate}
-                      onChange={(e) => setFbDate(e.target.value)}
-                      className="rounded-lg border border-[#E9EBEA] bg-white px-2 py-1 text-xs"
-                    />
-                    <label className="text-zinc-600 ml-2">Rating:</label>
-                    <select
-                      value={fbRating}
-                      onChange={(e) => setFbRating(e.target.value)}
-                      className="rounded-lg border border-[#E9EBEA] bg-white px-2 py-1 text-xs"
-                    >
-                      <option value="5">5 / 5</option>
-                      <option value="4">4 / 5</option>
-                      <option value="3">3 / 5</option>
-                      <option value="2">2 / 5</option>
-                      <option value="1">1 / 5</option>
-                    </select>
-                  </div>
+
+                <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={fbBusy}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#111111] px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#55D99A]" />
-                    {fbBusy ? "Saving..." : "Submit Feedback"}
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {fbBusy ? "Sending..." : "Save feedback"}
                   </button>
                 </div>
               </form>
@@ -704,24 +759,23 @@ export function EmployeeProfileDrawer({
             <div className="space-y-2.5">
               {feedbacks.length === 0 ? (
                 <p className="py-6 text-center text-xs text-zinc-500">
-                  No feedback history for {employee.name} yet.
+                  No feedback notes for {employee.name} yet.
                 </p>
               ) : (
                 feedbacks.map((fb) => (
                   <div
                     key={fb.id}
-                    className="rounded-2xl border border-[#E9EBEA] p-4 text-xs space-y-1.5"
+                    className="rounded-2xl border border-[var(--border-subtle)] p-4 text-xs space-y-1.5"
                   >
                     <div className="flex items-center justify-between">
-                      <p className="font-semibold text-zinc-900">{fb.title}</p>
-                      <span className="rounded-full bg-[#B9A0F5]/20 px-2 py-0.5 text-[10px] font-semibold text-[#4C1D95]">
-                        {fb.category.replaceAll("_", " ")}
+                      <p className="font-bold text-zinc-900">{fb.title}</p>
+                      <span className="rounded-full bg-[var(--accent-lavender-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[#1C1C21]">
+                        {feedbackTypeLabel(fb.category)}
                       </span>
                     </div>
                     <p className="text-zinc-700 leading-relaxed">{fb.description}</p>
                     <p className="text-[11px] text-zinc-400">
                       {fb.authorName} · {fb.feedbackDate.slice(0, 10)}
-                      {fb.rating ? ` · ★ ${fb.rating}/5` : ""}
                     </p>
                   </div>
                 ))

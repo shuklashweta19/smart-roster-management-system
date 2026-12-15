@@ -202,6 +202,7 @@ export async function GET(req: Request) {
         x.bw.availabilityStatus === "AVAILABLE" ||
         x.bw.availabilityStatus === "PARTIALLY_AVAILABLE"
     ).length;
+    const freeToAssignCount = empBandwidthList.filter((x) => x.bw.isFreeToAssign).length;
 
     const overloadedEmployees = empBandwidthList
       .filter((x) => x.emp.isActive && x.bw.activeWorkload >= x.emp.dailyWorkloadLimit)
@@ -296,6 +297,7 @@ export async function GET(req: Request) {
       activeEmployees: employeeCount,
       employeesOnLeaveToday: onLeaveTodaySet.size,
       availableBandwidthCount,
+      freeToAssignCount,
       activeBrands: brandCount,
       brandStatusBreakdown,
       taskCounts,
@@ -343,6 +345,8 @@ export async function GET(req: Request) {
         joiningDate: emp.joiningDate ? formatDateISO(emp.joiningDate) : null,
         availabilityStatus: bw.availabilityStatus,
         occupiedPercent: bw.occupiedPercent,
+        availablePercent: bw.availablePercent,
+        isFreeToAssign: bw.isFreeToAssign,
       })),
     };
 
@@ -352,32 +356,53 @@ export async function GET(req: Request) {
       const empAttendanceToday =
         attendanceToday.find((a) => a.employeeId === employeeDetail.id) ?? null;
 
-      // Next 7 days schedule from roster + holidays
+      // Next 7 days schedule + current month attendance summary & mini calendar
+      const monthPrefix = requestedMonth ?? todayIso.slice(0, 7);
+      const [mY, mM] = monthPrefix.split("-").map(Number);
+      const monthStart = new Date(Date.UTC(mY, mM - 1, 1));
+      const monthEnd = new Date(Date.UTC(mY, mM, 0));
+
       const next7Iso: string[] = [];
       for (let i = 0; i < 7; i++) {
         const d = new Date(todayDate);
         d.setUTCDate(d.getUTCDate() + i);
         next7Iso.push(formatDateISO(d));
       }
-      const [empRosterStatuses, upcomingHolidays] = await Promise.all([
-        prisma.rosterDayStatus.findMany({
-          where: {
-            employeeId: employeeDetail.id,
-            date: {
-              gte: todayDate,
-              lte: new Date(`${next7Iso[next7Iso.length - 1]}T00:00:00.000Z`),
+      const [empRosterStatuses, upcomingHolidays, monthAttendance, monthLeaves] =
+        await Promise.all([
+          prisma.rosterDayStatus.findMany({
+            where: {
+              employeeId: employeeDetail.id,
+              date: {
+                gte: todayDate,
+                lte: new Date(`${next7Iso[next7Iso.length - 1]}T00:00:00.000Z`),
+              },
             },
-          },
-        }),
-        prisma.publicHoliday.findMany({
-          where: {
-            date: {
-              gte: todayDate,
-              lte: new Date(`${next7Iso[next7Iso.length - 1]}T00:00:00.000Z`),
+          }),
+          prisma.publicHoliday.findMany({
+            where: {
+              date: {
+                gte: todayDate,
+                lte: new Date(`${next7Iso[next7Iso.length - 1]}T00:00:00.000Z`),
+              },
             },
-          },
-        }),
-      ]);
+          }),
+          prisma.attendanceRecord.findMany({
+            where: {
+              employeeId: employeeDetail.id,
+              date: { gte: monthStart, lte: monthEnd },
+            },
+            orderBy: { date: "asc" },
+          }),
+          prisma.leaveRequest.findMany({
+            where: {
+              employeeId: employeeDetail.id,
+              status: "APPROVED",
+              startDate: { lte: monthEnd },
+              endDate: { gte: monthStart },
+            },
+          }),
+        ]);
 
       const rosterByDate = new Map(
         empRosterStatuses.map((r) => [formatDateISO(r.date), r.statusCode])
@@ -385,6 +410,42 @@ export async function GET(req: Request) {
       const holidayByDate = new Map(
         upcomingHolidays.map((h) => [formatDateISO(h.date), h.name])
       );
+
+      // Build month attendance calendar & counts cleanly separated from roster W
+      const monthDaysCount = monthEnd.getUTCDate();
+      const monthAttendanceByDate = new Map(
+        monthAttendance.map((a) => [formatDateISO(a.date), a.status])
+      );
+      const leaveDaysSet = new Set<string>();
+      for (let d = 1; d <= monthDaysCount; d++) {
+        const iso = `${monthPrefix}-${String(d).padStart(2, "0")}`;
+        if (
+          monthLeaves.some(
+            (l) => iso >= formatDateISO(l.startDate) && iso <= formatDateISO(l.endDate)
+          )
+        ) {
+          leaveDaysSet.add(iso);
+        }
+      }
+
+      const attendanceCalendarDays = Array.from({ length: monthDaysCount }, (_, i) => {
+        const iso = `${monthPrefix}-${String(i + 1).padStart(2, "0")}`;
+        return {
+          date: iso,
+          rosterStatus: leaveDaysSet.has(iso) ? ("L" as const) : null,
+          attendanceStatus: monthAttendanceByDate.get(iso) ?? null,
+        };
+      });
+
+      const monthlyAttendanceSummary = {
+        monthKey: monthPrefix,
+        presentCount: monthAttendance.filter(
+          (a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "HALF_DAY"
+        ).length,
+        absentCount: monthAttendance.filter((a) => a.status === "ABSENT").length,
+        leaveCount: leaveDaysSet.size,
+        days: attendanceCalendarDays,
+      };
 
       const empTasks = employeeDetail.taskAssignments.map((ta) => ta.task);
       const uniqueBrandsMap = new Map<
@@ -449,6 +510,7 @@ export async function GET(req: Request) {
           holidayName: holidayByDate.get(d) ?? null,
         })),
         recentFeedback: employeeDetail.feedbackReceived,
+        monthlyAttendanceSummary,
         unreadNotifications: employeeDetail.notifications.filter((n) => !n.isRead),
       };
     }

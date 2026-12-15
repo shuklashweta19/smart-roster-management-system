@@ -13,8 +13,27 @@ export interface BandwidthResult {
   remainingBandwidth: number;
   occupiedPercent: number;
   availablePercent: number;
+  isFreeToAssign: boolean;
   availabilityStatus: AvailabilityStatus;
 }
+
+export const PRIORITY_HUMAN_LABELS: Record<
+  "URGENT" | "HIGH" | "MEDIUM" | "LOW",
+  string
+> = {
+  URGENT: "Urgent",
+  HIGH: "High",
+  MEDIUM: "Normal",
+  LOW: "Low",
+};
+
+export const BRAND_STATUS_HUMAN_LABELS: Record<BrandComputedStatus, string> = {
+  ONGOING: "Work in progress",
+  NOT_STARTED: "Not started",
+  ON_HOLD: "On hold",
+  COMPLETED: "Completed",
+  INACTIVE: "Inactive",
+};
 
 export function computeEmployeeBandwidth(params: {
   isActive: boolean;
@@ -47,12 +66,15 @@ export function computeEmployeeBandwidth(params: {
     availabilityStatus = "PARTIALLY_AVAILABLE";
   }
 
+  const isFreeToAssign = isActive && !onApprovedLeave && occupiedPercent < 70 && rawRemaining > 0;
+
   return {
     activeWorkload,
     dailyWorkloadLimit: safeLimit,
     remainingBandwidth,
     occupiedPercent,
     availablePercent,
+    isFreeToAssign,
     availabilityStatus,
   };
 }
@@ -112,10 +134,13 @@ export interface TaskDurationMetrics {
   plannedMinutesCovered: number;
   additionalMinutes: number;
   isNotStarted: boolean;
+  missedStartDate: boolean;
   isOverrun: boolean;
   isOverdue: boolean;
   plannedBarPercent: number;
   overrunBarPercent: number;
+  startDateIso: string | null;
+  deadlineIso: string | null;
 }
 
 export function computeTaskDurationMetrics(params: {
@@ -123,6 +148,7 @@ export function computeTaskDurationMetrics(params: {
   estimatedMinutes: number;
   actualMinutes: number;
   remainingMinutes?: number | null;
+  startDate?: string | null;
   deadline?: string | null;
   todayIso?: string;
 }): TaskDurationMetrics {
@@ -136,11 +162,17 @@ export function computeTaskDurationMetrics(params: {
         ? 0
         : Math.max(0, est - act);
 
+  const startDateIso = params.startDate ? params.startDate.slice(0, 10) : null;
+  const deadlineIso = params.deadline ? params.deadline.slice(0, 10) : null;
+
   const isNotStarted = params.status === "NOT_STARTED" && act === 0;
+  // Red indicator when not started by its start date (or if unstarted without a future start date)
+  const missedStartDate = Boolean(
+    isNotStarted && (!startDateIso || startDateIso <= todayIso)
+  );
   const additionalMinutes = Math.max(0, act - est);
   const plannedMinutesCovered = isNotStarted ? 0 : Math.min(act, est);
   const isOverrun = additionalMinutes > 0;
-  const deadlineIso = params.deadline ? params.deadline.slice(0, 10) : null;
   const isOverdue = Boolean(
     params.status !== "COMPLETED" && deadlineIso && deadlineIso < todayIso
   );
@@ -159,10 +191,13 @@ export function computeTaskDurationMetrics(params: {
     plannedMinutesCovered,
     additionalMinutes,
     isNotStarted,
+    missedStartDate,
     isOverrun,
     isOverdue,
     plannedBarPercent,
     overrunBarPercent,
+    startDateIso,
+    deadlineIso,
   };
 }
 

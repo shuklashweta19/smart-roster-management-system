@@ -1,25 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f5f6f5;
-  --foreground: #111827;
-  --sidebar: #111111;
-  --card: #ffffff;
-  --border: #e9ebea;
-  --accent-mint: #55d99a;
+  --bg-header: #1c1c21;
+  --bg-sidebar: #1c1c21;
+  --bg-page: #f4f4f6;
+  --bg-card: #ffffff;
+  --border-subtle: #e6e6eb;
+
   --accent-lavender: #b9a0f5;
+  --accent-lavender-text: #1c1c21;
+  --accent-lavender-soft: #efeafd;
+
+  --text-primary: #1c1c21;
+  --text-muted: #6b6b76;
+
+  --status-covered: #10b981;
+  --status-covered-bg: #ecfdf5;
+  --status-covered-text: #065f46;
+
+  --status-risk: #f59e0b;
+  --status-risk-bg: #fffbeb;
+  --status-risk-text: #92400e;
+
+  --status-gap: #ef4444;
+  --status-gap-bg: #fef2f2;
+  --status-gap-text: #b91c1c;
+
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+  --space-unit: 8px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-background: var(--bg-page);
+  --color-foreground: var(--text-primary);
   --font-sans: var(--font-inter);
 }
 
 html,
 body {
-  background-color: #111111;
-  color: #111827;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
   font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, sans-serif;
 }
@@ -37,6 +58,6 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #55d99a;
+  outline: 2px solid var(--accent-lavender);
   outline-offset: 2px;
 }

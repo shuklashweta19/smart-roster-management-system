@@ -586,8 +586,20 @@ async function main() {
   const createdBrandProcesses: Record<string, Record<string, string>> = {};
   const createdBrands: Record<string, { id: string; name: string }> = {};
 
+  let brandIdx = 0;
+  const brandPriorities = [
+    TaskPriority.URGENT,
+    TaskPriority.HIGH,
+    TaskPriority.MEDIUM,
+    TaskPriority.LOW,
+  ];
   for (const b of brandSeeds) {
     const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const assignedPriority =
+      b.name === "StrideKicks India" || b.name === "GlowSkin Botanics"
+        ? TaskPriority.URGENT
+        : brandPriorities[brandIdx % brandPriorities.length];
+    brandIdx++;
     const brand = await prisma.brand.create({
       data: {
         name: b.name,
@@ -595,6 +607,7 @@ async function main() {
         description: `${b.mode === "SINGLE" ? "Single-operator" : "Multi-operator"} D2C brand managed by ${pods[b.podIndex].name}.`,
         podId: pods[b.podIndex].id,
         isActive: true,
+        priority: assignedPriority,
         contactName: b.contactName,
         contactChannel: b.contactChannel,
         handoverTasks: b.handoverTasks,
@@ -1016,6 +1029,19 @@ async function main() {
         rating: 5,
         brandId: createdBrands["VitalFuel Nutrition"].id,
         taskId: createdTasks[4].id,
+        isPrivate: true,
+      },
+      {
+        employeeId: employees[18].id, // Manish
+        authorRole: "Manager",
+        authorName: "Operations Manager",
+        title: "Winter Drop Handover Reminder",
+        description:
+          "Please keep courier cutoff updates pinned in Slack ahead of Dec 20 drop day.",
+        category: FeedbackCategory.GENERAL,
+        feedbackDate: utcDate("2026-12-14"),
+        rating: 4,
+        brandId: createdBrands["StrideKicks India"].id,
         isPrivate: true,
       },
     ],

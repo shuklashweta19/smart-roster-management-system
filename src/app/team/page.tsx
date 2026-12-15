@@ -1,16 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Plus,
-  Search,
-  Users,
-  Layers,
-  Award,
-  X,
-  Shield,
-} from "lucide-react";
+import { Plus, Search, Users, Layers, Award, X, Shield } from "lucide-react";
 import { useViewMode } from "@/components/ViewModeContext";
+import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import {
   EmployeeProfileDrawer,
   type TeamEmployeeRecord,
@@ -53,19 +46,16 @@ export default function TeamPage() {
     null
   );
 
-  // Filters with debounced search
+  // Instant search with clear button
   const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [podFilter, setPodFilter] = useState("ALL");
   const [availabilityFilter, setAvailabilityFilter] = useState("ALL");
 
-  // Drawers & Modals
   const [selectedEmp, setSelectedEmp] = useState<TeamEmployeeRecord | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<TeamEmployeeRecord | null>(null);
   const [podsModalOpen, setPodsModalOpen] = useState(false);
 
-  // Employee Form State
   const [empForm, setEmpForm] = useState({
     employeeCode: "",
     name: "",
@@ -79,20 +69,17 @@ export default function TeamPage() {
     preferredOffDays: [0] as number[],
     dailyWorkloadLimit: 5,
     availabilityNotes: "",
-    skills: [] as Array<{ processId: string; proficiency: "TRAINED" | "EXPERT" | "LEAD" }>,
+    skills: [] as Array<{
+      processId: string;
+      proficiency: "TRAINED" | "EXPERT" | "LEAD";
+    }>,
   });
   const [savingEmp, setSavingEmp] = useState(false);
 
-  // Pod Form State
   const [podName, setPodName] = useState("");
   const [podDesc, setPodDesc] = useState("");
   const [podLeadId, setPodLeadId] = useState("");
   const [savingPod, setSavingPod] = useState(false);
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchInput), 200);
-    return () => clearTimeout(t);
-  }, [searchInput]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -160,11 +147,15 @@ export default function TeamPage() {
         ? employees.filter((e) => e.id === selectedEmployeeId)
         : employees;
 
-    const q = debouncedSearch.trim().toLowerCase();
+    const q = searchInput.trim().toLowerCase();
     return scoped.filter((emp) => {
       if (podFilter !== "ALL" && emp.podId !== podFilter) return false;
+      if (availabilityFilter === "FREE_TO_ASSIGN" && !emp.bandwidth?.isFreeToAssign) {
+        return false;
+      }
       if (
         availabilityFilter !== "ALL" &&
+        availabilityFilter !== "FREE_TO_ASSIGN" &&
         emp.bandwidth?.availabilityStatus !== availabilityFilter
       ) {
         return false;
@@ -184,9 +175,9 @@ export default function TeamPage() {
       }
       return true;
     });
-  }, [employees, viewMode, selectedEmployeeId, debouncedSearch, podFilter, availabilityFilter]);
+  }, [employees, viewMode, selectedEmployeeId, searchInput, podFilter, availabilityFilter]);
 
-  const openNewEmployee = () => {
+  const openNewEmployee = useCallback(() => {
     setEditingEmp(null);
     setEmpForm({
       employeeCode: "",
@@ -204,7 +195,7 @@ export default function TeamPage() {
       skills: processes.slice(0, 2).map((p) => ({ processId: p.id, proficiency: "TRAINED" })),
     });
     setEmpModalOpen(true);
-  };
+  }, [pods, processes]);
 
   const openEditEmployee = (emp: TeamEmployeeRecord) => {
     setEditingEmp(emp);
@@ -247,7 +238,7 @@ export default function TeamPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setMessage({ type: "err", text: json.error ?? "Failed to save employee." });
+        setMessage({ type: "err", text: json.error ?? "Could not save team member." });
       } else {
         setMessage({
           type: "ok",
@@ -263,16 +254,16 @@ export default function TeamPage() {
   };
 
   const handleDeleteEmployee = async (emp: TeamEmployeeRecord) => {
-    if (!confirm(`Delete ${emp.name}? This will remove their schedule entries.`)) return;
+    if (!confirm(`Remove ${emp.name} from the team?`)) return;
     const res = await fetch(`/api/employees/${emp.id}`, { method: "DELETE" });
     if (res.ok) {
-      setMessage({ type: "ok", text: `Deleted ${emp.name}.` });
+      setMessage({ type: "ok", text: `Removed ${emp.name}.` });
       setSelectedEmp(null);
       await loadData();
       await refreshEmployees();
     } else {
       const json = await res.json();
-      setMessage({ type: "err", text: json.error ?? "Delete failed." });
+      setMessage({ type: "err", text: json.error ?? "Could not remove." });
     }
   };
 
@@ -292,7 +283,7 @@ export default function TeamPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setMessage({ type: "err", text: json.error ?? "Failed to create pod." });
+        setMessage({ type: "err", text: json.error ?? "Could not create pod." });
       } else {
         setPodName("");
         setPodDesc("");
@@ -316,110 +307,133 @@ export default function TeamPage() {
     });
   };
 
+  const freeCount = employees.filter((e) => e.bandwidth?.isFreeToAssign).length;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900">
-            Employees &amp; Capacity Directory
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Search specialists, inspect real-time bandwidth, review fairness scores, and manage pods.
-          </p>
-        </div>
-
-        {viewMode === "MANAGER" && (
-          <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={() => setPodsModalOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#E9EBEA] bg-white px-3.5 py-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              <Layers className="h-4 w-4 text-zinc-500" />
-              Pods &amp; Leads ({pods.length})
-            </button>
-            <button
-              type="button"
-              onClick={openNewEmployee}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#111111] px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800"
-            >
-              <Plus className="h-4 w-4 text-[#55D99A]" />
-              Add Employee
-            </button>
-          </div>
-        )}
-      </div>
+      <PageHeaderConfig
+        title="Team"
+        subtitle={`See who is free to assign (${freeCount} under 70% load), busy or away.`}
+        helpAnchor="team"
+        actions={
+          viewMode === "MANAGER" ? (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setPodsModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                Pods ({pods.length})
+              </button>
+              <button
+                type="button"
+                onClick={openNewEmployee}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-lavender)] px-4 py-2 text-xs font-bold text-[#1C1C21] hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                Add team member
+              </button>
+            </div>
+          ) : undefined
+        }
+      />
 
       {message && (
         <div
-          className={`rounded-xl border px-4 py-2.5 text-sm ${
+          className={`rounded-2xl border px-4 py-3 text-sm font-medium ${
             message.type === "ok"
-              ? "border-[#55D99A]/50 bg-[#55D99A]/15 text-[#065F46]"
-              : "border-red-200 bg-red-50 text-red-700"
+              ? "border-emerald-200 bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
+              : "border-red-200 bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]"
           }`}
         >
           {message.text}
         </div>
       )}
 
-      {/* Search & Filters */}
-      <section className="rounded-2xl border border-[#E9EBEA] bg-white p-4 flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[220px]">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by name, EMP ID, pod, skill, or assigned brand..."
-            aria-label="Search employees"
-            className="w-full rounded-xl border border-[#E9EBEA] bg-[#F5F6F5] py-2 pl-9 pr-3 text-sm text-zinc-900 focus:border-[#111111] focus:bg-white focus:outline-none"
-          />
+      {/* Search & Filter Bar */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search name, EMP ID, pod, skill or brand..."
+              aria-label="Search team"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] py-2 pl-10 pr-9 text-sm text-zinc-900 focus:border-[var(--accent-lavender)] focus:bg-white focus:outline-none"
+            />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput("")}
+                aria-label="Clear team search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="Filter by pod"
+            value={podFilter}
+            onChange={(e) => setPodFilter(e.target.value)}
+            className="rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700"
+          >
+            <option value="ALL">All pods</option>
+            {pods.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <select
-          aria-label="Filter by pod"
-          value={podFilter}
-          onChange={(e) => setPodFilter(e.target.value)}
-          className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-xs font-medium text-zinc-700"
-        >
-          <option value="ALL">All Pods</option>
-          {pods.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { id: "ALL", label: "Everyone" },
+            { id: "FREE_TO_ASSIGN", label: "Free to assign (<70%)" },
+            { id: "PARTIALLY_AVAILABLE", label: "Busy (70%+)" },
+            { id: "FULLY_OCCUPIED", label: "Full capacity" },
+            { id: "ON_LEAVE", label: "Away on leave" },
+          ].map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              onClick={() => setAvailabilityFilter(pill.id)}
+              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+                availabilityFilter === pill.id
+                  ? "bg-[var(--accent-lavender)] text-[#1C1C21]"
+                  : "bg-[var(--bg-page)] text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              {pill.label}
+            </button>
           ))}
-        </select>
-
-        <select
-          aria-label="Filter by availability"
-          value={availabilityFilter}
-          onChange={(e) => setAvailabilityFilter(e.target.value)}
-          className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2 text-xs font-medium text-zinc-700"
-        >
-          <option value="ALL">All Availability</option>
-          <option value="AVAILABLE">Available</option>
-          <option value="PARTIALLY_AVAILABLE">Partially Available</option>
-          <option value="FULLY_OCCUPIED">Fully Occupied</option>
-          <option value="ON_LEAVE">On Leave</option>
-          <option value="INACTIVE">Inactive</option>
-        </select>
+          <span className="ml-auto text-xs text-[var(--text-muted)]">
+            Showing {visibleEmployees.length} of {employees.length}
+          </span>
+        </div>
       </section>
 
-      {/* Concise Employee Profile Cards */}
+      {/* Team Card Grid */}
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <div
               key={i}
-              className="h-44 animate-pulse rounded-2xl border border-[#E9EBEA] bg-white"
+              className="h-44 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-white"
             />
           ))}
         </div>
       ) : visibleEmployees.length === 0 ? (
-        <div className="rounded-2xl border border-[#E9EBEA] bg-white p-12 text-center">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-12 text-center space-y-2">
           <Users className="mx-auto h-8 w-8 text-zinc-400" />
-          <p className="mt-3 text-sm font-semibold text-zinc-900">
-            No employees match your filters
+          <p className="text-sm font-bold text-zinc-900">No one matches your search</p>
+          <p className="text-xs text-zinc-500">
+            Clear your search or try switching the availability filter.
           </p>
         </div>
       ) : (
@@ -435,55 +449,66 @@ export default function TeamPage() {
               .join("")
               .slice(0, 2)
               .toUpperCase();
-            const availLabel =
-              bw?.availabilityStatus === "AVAILABLE"
-                ? { text: "Available", cls: "bg-[#55D99A]/20 text-[#065F46]" }
-                : bw?.availabilityStatus === "PARTIALLY_AVAILABLE"
-                ? { text: "Partial", cls: "bg-[#B9A0F5]/20 text-[#4C1D95]" }
-                : bw?.availabilityStatus === "ON_LEAVE"
-                ? { text: "On Leave", cls: "bg-amber-100 text-amber-800" }
-                : bw?.availabilityStatus === "FULLY_OCCUPIED"
-                ? { text: "Fully Occupied", cls: "bg-zinc-100 text-zinc-700" }
-                : { text: "Inactive", cls: "bg-red-50 text-red-700" };
+
+            const badge = bw?.isFreeToAssign
+              ? {
+                  text: "Free to assign",
+                  cls: "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]",
+                }
+              : bw?.availabilityStatus === "ON_LEAVE"
+              ? {
+                  text: "Away on leave",
+                  cls: "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]",
+                }
+              : bw?.availabilityStatus === "FULLY_OCCUPIED"
+              ? { text: "Full", cls: "bg-zinc-100 text-zinc-700" }
+              : bw?.availabilityStatus === "INACTIVE"
+              ? {
+                  text: "Inactive",
+                  cls: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)]",
+                }
+              : {
+                  text: "Busy (70%+)",
+                  cls: "bg-[var(--accent-lavender-soft)] text-[#1C1C21]",
+                };
 
             return (
               <button
                 key={emp.id}
                 type="button"
                 onClick={() => setSelectedEmp(emp)}
-                className="text-left rounded-2xl border border-[#E9EBEA] bg-white p-5 hover:border-zinc-400 transition-all space-y-4"
+                className="text-left rounded-2xl border border-[var(--border-subtle)] bg-white p-5 hover:border-zinc-400 transition-all space-y-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#111111] text-xs font-bold text-[#55D99A]">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#1C1C21] text-xs font-bold text-[var(--accent-lavender)]">
                       {initials}
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-zinc-900">
                         {emp.name}
                       </p>
-                      <p className="truncate text-xs text-zinc-500">
+                      <p className="truncate text-xs text-[var(--text-muted)]">
                         {emp.employeeCode ?? "—"} · {emp.roleTitle}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${availLabel.cls}`}
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
                   >
-                    {availLabel.text}
+                    {badge.text}
                   </span>
                 </div>
 
-                {/* Bandwidth Meter */}
                 {bw && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-zinc-500">
-                        {emp.pod?.name ?? "No Pod"}
-                        {emp.ledPod ? " · Pod Lead" : ""}
+                      <span className="text-[var(--text-muted)]">
+                        {emp.pod?.name ?? "No pod"}
+                        {emp.ledPod ? " · Pod lead" : ""}
                       </span>
                       <span className="font-semibold text-zinc-800">
-                        Available: {bw.availablePercent}% · Occupied: {bw.occupiedPercent}%
+                        {bw.availablePercent}% free · {bw.remainingBandwidth}u capacity
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-100">
@@ -493,7 +518,7 @@ export default function TeamPage() {
                             ? "bg-red-500"
                             : bw.occupiedPercent >= 70
                             ? "bg-amber-500"
-                            : "bg-[#55D99A]"
+                            : "bg-emerald-500"
                         }`}
                         style={{ width: `${Math.min(100, bw.occupiedPercent)}%` }}
                       />
@@ -501,11 +526,11 @@ export default function TeamPage() {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between pt-1 border-t border-[#E9EBEA] text-xs text-zinc-600">
+                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-xs text-zinc-600">
                   <span>{brandCount} brands</span>
-                  <span>{emp.activeTasksCount ?? 0} active tasks</span>
+                  <span>{emp.activeTasksCount ?? 0} open tasks</span>
                   {fairnessMap[emp.id] && (
-                    <span className="inline-flex items-center gap-1 font-medium text-[#065F46]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                       <Award className="h-3.5 w-3.5" />
                       {fairnessMap[emp.id].fairnessScore}
                     </span>
@@ -517,7 +542,7 @@ export default function TeamPage() {
         </section>
       )}
 
-      {/* Employee Full Profile + Feedback + Allocation Drawer */}
+      {/* 6-Tab Profile Drawer */}
       <EmployeeProfileDrawer
         employee={selectedEmp}
         fairnessScore={selectedEmp ? fairnessMap[selectedEmp.id] ?? null : null}
@@ -528,24 +553,24 @@ export default function TeamPage() {
         onDataChanged={() => void loadData()}
       />
 
-      {/* Add / Edit Employee Modal */}
+      {/* Add / Edit Modal */}
       {empModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={editingEmp ? "Edit employee" : "Add employee"}
+          aria-label={editingEmp ? "Edit team member" : "Add team member"}
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#E9EBEA] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E9EBEA]">
+          <div className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
               <h2 className="text-lg font-bold text-zinc-900">
-                {editingEmp ? `Edit ${editingEmp.name}` : "Add Employee"}
+                {editingEmp ? `Edit ${editingEmp.name}` : "Add team member"}
               </h2>
               <button
                 type="button"
                 onClick={() => setEmpModalOpen(false)}
                 aria-label="Close modal"
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100"
+                className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -555,13 +580,13 @@ export default function TeamPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Full Name <span className="text-red-600">*</span>
+                    Full name <span className="text-red-600">*</span>
                   </label>
                   <input
                     required
                     value={empForm.name}
                     onChange={(e) => setEmpForm({ ...empForm, name: e.target.value })}
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -573,7 +598,7 @@ export default function TeamPage() {
                     type="email"
                     value={empForm.email}
                     onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
               </div>
@@ -581,7 +606,7 @@ export default function TeamPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Employee ID
+                    Code
                   </label>
                   <input
                     value={empForm.employeeCode}
@@ -589,7 +614,7 @@ export default function TeamPage() {
                       setEmpForm({ ...empForm, employeeCode: e.target.value })
                     }
                     placeholder="Auto (EMP-xxx)"
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -599,7 +624,7 @@ export default function TeamPage() {
                     onChange={(e) =>
                       setEmpForm({ ...empForm, roleTitle: e.target.value })
                     }
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -607,7 +632,7 @@ export default function TeamPage() {
                   <select
                     value={empForm.podId}
                     onChange={(e) => setEmpForm({ ...empForm, podId: e.target.value })}
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm bg-white"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-white"
                   >
                     <option value="">No Pod</option>
                     {pods.map((p) => (
@@ -622,7 +647,7 @@ export default function TeamPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Weekly Off Mode
+                    Rest schedule
                   </label>
                   <select
                     value={empForm.weeklyOffMode}
@@ -632,7 +657,7 @@ export default function TeamPage() {
                         weeklyOffMode: e.target.value as typeof empForm.weeklyOffMode,
                       })
                     }
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm bg-white"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-white"
                   >
                     {Object.entries(WEEKLY_OFF_MODE_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -643,7 +668,7 @@ export default function TeamPage() {
                 </div>
                 <div>
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Weekly Offs / Week
+                    Days off / wk
                   </label>
                   <input
                     type="number"
@@ -656,12 +681,12 @@ export default function TeamPage() {
                         weeklyOffCount: Number(e.target.value) || 1,
                       })
                     }
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block font-semibold text-zinc-700 mb-1">
-                    Daily Workload Limit
+                    Daily load limit
                   </label>
                   <input
                     type="number"
@@ -674,14 +699,14 @@ export default function TeamPage() {
                         dailyWorkloadLimit: Number(e.target.value) || 5,
                       })
                     }
-                    className="w-full rounded-xl border border-[#E9EBEA] px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-zinc-700 mb-1">
-                  Preferred Off Days
+                  Preferred off days
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {DAY_NAMES.map((d, idx) => {
@@ -698,10 +723,10 @@ export default function TeamPage() {
                               : [...prev.preferredOffDays, idx],
                           }))
                         }
-                        className={`rounded-lg px-2.5 py-1 font-medium border ${
+                        className={`rounded-full px-3 py-1 font-semibold border ${
                           active
-                            ? "bg-[#111111] text-[#55D99A] border-[#111111]"
-                            : "bg-white text-zinc-600 border-[#E9EBEA]"
+                            ? "bg-[var(--accent-lavender)] text-[#1C1C21] border-transparent"
+                            : "bg-white text-zinc-600 border-[var(--border-subtle)]"
                         }`}
                       >
                         {d}
@@ -713,7 +738,7 @@ export default function TeamPage() {
 
               <div>
                 <label className="block font-semibold text-zinc-700 mb-1">
-                  Qualified Processes
+                  Trained processes
                 </label>
                 <div className="flex flex-wrap gap-2">
                   {processes.map((proc) => {
@@ -721,10 +746,10 @@ export default function TeamPage() {
                     return (
                       <label
                         key={proc.id}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 cursor-pointer font-semibold ${
                           checked
-                            ? "border-[#55D99A] bg-[#55D99A]/15 text-[#065F46]"
-                            : "border-[#E9EBEA] text-zinc-600"
+                            ? "border-emerald-300 bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
+                            : "border-[var(--border-subtle)] text-zinc-600"
                         }`}
                       >
                         <input
@@ -739,7 +764,7 @@ export default function TeamPage() {
                 </div>
               </div>
 
-              <label className="inline-flex items-center gap-2 font-medium text-zinc-700">
+              <label className="inline-flex items-center gap-2 font-semibold text-zinc-700">
                 <input
                   type="checkbox"
                   checked={empForm.isActive}
@@ -747,23 +772,23 @@ export default function TeamPage() {
                     setEmpForm({ ...empForm, isActive: e.target.checked })
                   }
                 />
-                Employee is Active
+                Active team member
               </label>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-[#E9EBEA]">
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                 <button
                   type="button"
                   onClick={() => setEmpModalOpen(false)}
-                  className="rounded-xl border border-[#E9EBEA] px-4 py-2 font-medium text-zinc-700"
+                  className="rounded-full border border-[var(--border-subtle)] px-4 py-2 font-semibold text-zinc-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingEmp}
-                  className="rounded-xl bg-[#111111] px-4 py-2 font-semibold text-white"
+                  className="rounded-full bg-[var(--accent-lavender)] px-5 py-2 font-bold text-[#1C1C21]"
                 >
-                  {savingEmp ? "Saving..." : editingEmp ? "Save Changes" : "Create Employee"}
+                  {savingEmp ? "Saving..." : editingEmp ? "Save changes" : "Add person"}
                 </button>
               </div>
             </form>
@@ -771,22 +796,22 @@ export default function TeamPage() {
         </div>
       )}
 
-      {/* Pods & Leads Management Modal */}
+      {/* Pods Modal */}
       {podsModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Manage pods and pod leads"
+          aria-label="Manage pods"
         >
-          <div className="w-full max-w-2xl rounded-2xl border border-[#E9EBEA] bg-white p-6 shadow-2xl max-h-[85vh] overflow-y-auto space-y-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E9EBEA]">
-              <h2 className="text-lg font-bold text-zinc-900">Pods &amp; Pod Leads</h2>
+          <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[85vh] overflow-y-auto space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+              <h2 className="text-lg font-bold text-zinc-900">Pods &amp; Leads</h2>
               <button
                 type="button"
                 onClick={() => setPodsModalOpen(false)}
                 aria-label="Close modal"
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100"
+                className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -796,17 +821,17 @@ export default function TeamPage() {
               {pods.map((pod) => (
                 <div
                   key={pod.id}
-                  className="rounded-2xl border border-[#E9EBEA] p-4 text-xs space-y-1.5"
+                  className="rounded-2xl border border-[var(--border-subtle)] p-4 text-xs space-y-1.5"
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-sm font-bold text-zinc-900">{pod.name}</p>
-                    <Shield className="h-4 w-4 text-[#065F46]" />
+                    <Shield className="h-4 w-4 text-emerald-600" />
                   </div>
-                  <p className="text-zinc-500">
+                  <p className="text-zinc-600">
                     Lead: <strong>{pod.lead?.name ?? "Unassigned"}</strong>
                   </p>
                   <p className="text-zinc-500">
-                    {pod._count.employees} employees · {pod._count.brands} brands
+                    {pod._count.employees} people · {pod._count.brands} brands
                   </p>
                 </div>
               ))}
@@ -814,29 +839,29 @@ export default function TeamPage() {
 
             <form
               onSubmit={handleCreatePod}
-              className="rounded-2xl bg-[#F5F6F5] p-4 space-y-3 text-xs"
+              className="rounded-2xl bg-[var(--bg-page)] p-4 space-y-3 text-xs"
             >
-              <p className="font-semibold text-zinc-900">Create New Pod</p>
+              <p className="font-bold text-zinc-900">Add a new pod</p>
               <div className="grid gap-3 sm:grid-cols-3">
                 <input
                   required
                   value={podName}
                   onChange={(e) => setPodName(e.target.value)}
-                  placeholder="Pod name (e.g. Pod Echo)"
-                  className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2"
+                  placeholder="Pod name"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2"
                 />
                 <input
                   value={podDesc}
                   onChange={(e) => setPodDesc(e.target.value)}
-                  placeholder="Focus area (optional)"
-                  className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2"
+                  placeholder="Focus (optional)"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2"
                 />
                 <select
                   value={podLeadId}
                   onChange={(e) => setPodLeadId(e.target.value)}
-                  className="rounded-xl border border-[#E9EBEA] bg-white px-3 py-2"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2"
                 >
-                  <option value="">Select Pod Lead (Optional)</option>
+                  <option value="">Choose pod lead (optional)</option>
                   {employees
                     .filter((e) => e.isActive && !e.ledPod)
                     .map((e) => (
@@ -849,9 +874,9 @@ export default function TeamPage() {
               <button
                 type="submit"
                 disabled={savingPod}
-                className="rounded-xl bg-[#111111] px-4 py-2 font-semibold text-white"
+                className="rounded-full bg-[var(--accent-lavender)] px-4 py-2 font-bold text-[#1C1C21]"
               >
-                {savingPod ? "Creating..." : "Create Pod"}
+                {savingPod ? "Creating..." : "Create pod"}
               </button>
             </form>
           </div>

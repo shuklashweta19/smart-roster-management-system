@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
-import { BrandWorkStatus } from "@prisma/client";
+import { BrandWorkStatus, TaskPriority } from "@prisma/client";
 
 export async function PATCH(
   req: Request,
@@ -37,6 +37,10 @@ export async function PATCH(
             ? body.manualStatus
               ? (String(body.manualStatus) as BrandWorkStatus)
               : null
+            : undefined,
+        priority:
+          body.priority !== undefined
+            ? (String(body.priority) as TaskPriority)
             : undefined,
         podId: body.podId !== undefined ? (body.podId ? String(body.podId) : null) : undefined,
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,

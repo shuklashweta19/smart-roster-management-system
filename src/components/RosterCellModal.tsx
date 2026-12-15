@@ -177,7 +177,7 @@ export function RosterCellModal({
           <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              This roster is <strong>PUBLISHED</strong>. Move it back to Draft to edit cells.
+              This schedule is <strong>Published</strong>. Reopen it as a draft if you need to make changes.
             </span>
           </div>
         )}
@@ -186,7 +186,7 @@ export function RosterCellModal({
           <div className="space-y-1.5 rounded-xl border border-red-200 bg-red-50/70 p-3">
             <p className="text-xs font-semibold text-red-900 flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4 text-red-700" aria-hidden="true" />
-              Active Conflicts on This Cell
+              Needs attention on this day
             </p>
             <ul className="space-y-1 text-xs text-red-800">
               {conflictsForCell.map((c, idx) => (
@@ -209,8 +209,8 @@ export function RosterCellModal({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="cell-status" className="block text-xs font-medium text-slate-700">
-              Day Status Code
+            <label htmlFor="cell-status" className="block text-xs font-medium text-zinc-700">
+              Day status
             </label>
             <select
               id="cell-status"
@@ -254,7 +254,7 @@ export function RosterCellModal({
             </div>
             {overWorkload && (
               <p className="text-xs text-red-700">
-                Warning: saving this workload exceeds {employee.name}&apos;s daily limit and will flag an EXCESS_WORKLOAD conflict.
+                Heads up: this goes over {employee.name}&apos;s daily limit and will show under Needs attention.
               </p>
             )}
 
