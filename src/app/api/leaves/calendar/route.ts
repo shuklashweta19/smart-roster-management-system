@@ -18,58 +18,33 @@ export async function GET(req: Request) {
     const [yStr, mStr] = monthKey.split("-");
     const year = Number(yStr);
     const month = Number(mStr);
-    const start = new Date(Date.UTC(year, month - 1, 1));
-    const end = new Date(Date.UTC(year, month, 0));
 
-    const [input, roster, employee, attendanceRecords, tasksDueInMonth] =
-      await Promise.all([
-        loadSchedulerInput(year, month),
-        prisma.rosterMonth.findUnique({
-          where: { monthKey },
-          include: {
-            dayStatuses: { where: { employeeId } },
-            brandAssignments: {
-              where: { employeeId },
-              include: {
-                brandProcess: {
-                  include: {
-                    brand: { select: { name: true } },
-                    process: { select: { code: true } },
-                  },
+    const [input, roster, employee] = await Promise.all([
+      loadSchedulerInput(year, month),
+      prisma.rosterMonth.findUnique({
+        where: { monthKey },
+        include: {
+          dayStatuses: { where: { employeeId } },
+          brandAssignments: {
+            where: { employeeId },
+            include: {
+              brandProcess: {
+                include: {
+                  brand: { select: { name: true } },
+                  process: { select: { code: true } },
                 },
               },
             },
           },
-        }),
-        prisma.employee.findUnique({
-          where: { id: employeeId },
-          select: { dailyWorkloadLimit: true },
-        }),
-        prisma.attendanceRecord.findMany({
-          where: {
-            employeeId,
-            date: { gte: start, lte: end },
-          },
-        }),
-        prisma.task.findMany({
-          where: {
-            assignments: { some: { employeeId } },
-            deadline: { gte: start, lte: end },
-          },
-          select: {
-            id: true,
-            title: true,
-            priority: true,
-            status: true,
-            deadline: true,
-          },
-        }),
-      ]);
+        },
+      }),
+      prisma.employee.findUnique({
+        where: { id: employeeId },
+        select: { dailyWorkloadLimit: true },
+      }),
+    ]);
 
     const holidayMap = new Map(input.holidays.map((h) => [h.date, h.name]));
-    const attendanceMap = new Map(
-      attendanceRecords.map((a) => [formatDateISO(a.date), a.status])
-    );
 
     if (!roster) {
       return NextResponse.json({
@@ -122,24 +97,14 @@ export async function GET(req: Request) {
           workloadWeight: a.brandProcess.workloadWeight,
         }));
       const workloadPoints = dayBrands.reduce((s, b) => s + b.workloadWeight, 0);
-      const dayTasks = tasksDueInMonth
-        .filter((t) => t.deadline && formatDateISO(t.deadline) === d.date)
-        .map((t) => ({
-          id: t.id,
-          title: t.title,
-          priority: t.priority,
-          status: t.status,
-        }));
 
       return {
         date: d.date,
         rosterStatus: ds?.statusCode ?? null,
-        attendanceStatus: attendanceMap.get(d.date) ?? null,
         brands: dayBrands.map(({ brandName, processCode }) => ({
           brandName,
           processCode,
         })),
-        tasksDue: dayTasks,
         workloadPoints,
         dailyWorkloadLimit: employee?.dailyWorkloadLimit ?? 5,
         holidayName: holidayMap.get(d.date) ?? null,

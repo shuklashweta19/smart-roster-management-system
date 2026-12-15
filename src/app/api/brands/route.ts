@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { computeBrandWorkStatus, filterBrandsForViewer } from "@/lib/workforce";
-import { AssignmentType, BrandWorkStatus, CalendarType, TaskPriority } from "@prisma/client";
+import { AssignmentType, BrandPriority, BrandWorkStatus, CalendarType } from "@prisma/client";
 
 export async function GET(req: Request) {
   try {
@@ -20,24 +20,6 @@ export async function GET(req: Request) {
         orderBy: [{ pod: { name: "asc" } }, { name: "asc" }],
         include: {
           pod: { select: { id: true, name: true } },
-          tasks: {
-            orderBy: [{ priority: "asc" }, { deadline: "asc" }],
-            select: {
-              id: true,
-              title: true,
-              priority: true,
-              status: true,
-              deadline: true,
-              estimatedMinutes: true,
-              actualMinutes: true,
-              assignments: {
-                select: {
-                  employeeId: true,
-                  employee: { select: { id: true, name: true, employeeCode: true } },
-                },
-              },
-            },
-          },
           brandProcesses: {
             orderBy: { process: { code: "asc" } },
             include: {
@@ -99,24 +81,7 @@ export async function GET(req: Request) {
       const computedStatus = computeBrandWorkStatus({
         isActive: brand.isActive,
         manualStatus: brand.manualStatus,
-        tasks: brand.tasks,
       });
-
-      const ongoingTasksCount = brand.tasks.filter(
-        (t) =>
-          t.status === "IN_PROGRESS" ||
-          t.status === "BLOCKED" ||
-          t.status === "UNDER_REVIEW"
-      ).length;
-      const pendingTasksCount = brand.tasks.filter(
-        (t) => t.status === "NOT_STARTED"
-      ).length;
-      const completedTasksCount = brand.tasks.filter(
-        (t) => t.status === "COMPLETED"
-      ).length;
-      const urgentTasksCount = brand.tasks.filter(
-        (t) => t.priority === "URGENT" && t.status !== "COMPLETED"
-      ).length;
 
       const totalWorkloadWeight = brand.brandProcesses
         .filter((bp) => bp.isActive)
@@ -125,10 +90,6 @@ export async function GET(req: Request) {
       return {
         ...brand,
         computedStatus,
-        ongoingTasksCount,
-        pendingTasksCount,
-        completedTasksCount,
-        urgentTasksCount,
         totalWorkloadWeight,
       };
     });
@@ -156,8 +117,8 @@ export async function POST(req: Request) {
     const podId = body.podId ? String(body.podId) : null;
     const manualStatus = body.manualStatus
       ? (String(body.manualStatus) as BrandWorkStatus)
-      : null;
-    const priority = (body.priority ?? "MEDIUM") as TaskPriority;
+      : BrandWorkStatus.NOT_STARTED;
+    const priority = (body.priority ?? "MEDIUM") as BrandPriority;
     const contactName = body.contactName ? String(body.contactName).trim() : null;
     const contactChannel = body.contactChannel ? String(body.contactChannel).trim() : null;
     const handoverTasks = body.handoverTasks ? String(body.handoverTasks).trim() : null;

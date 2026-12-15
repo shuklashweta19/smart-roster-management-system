@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Plus,
   Search,
@@ -65,7 +66,7 @@ export default function TeamPage() {
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [openMenuEmpId, setOpenMenuEmpId] = useState<string | null>(null);
-  const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "feedback">("overview");
+  const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "skills" | "brands" | "leave">("overview");
 
   const [selectedEmp, setSelectedEmp] = useState<TeamEmployeeRecord | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
@@ -356,6 +357,28 @@ export default function TeamPage() {
   };
 
   const freeCount = employees.filter((e) => e.bandwidth?.isFreeToAssign).length;
+
+  if (viewMode === "EMPLOYEE") {
+    return (
+      <div className="surface-card p-8 text-center space-y-4">
+        <PageHeaderConfig
+          title="Team"
+          subtitle="Team directory and workload controls are for Managers."
+          helpAnchor="roster"
+        />
+        <Users className="mx-auto h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
+        <p className="text-[15px] text-[var(--text-muted)]">
+          Switch to My Schedule to view your shifts and assigned brands.
+        </p>
+        <Link
+          href="/roster"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)]"
+        >
+          Open My Schedule
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -743,29 +766,16 @@ export default function TeamPage() {
                             View profile
                           </button>
                           {viewMode === "MANAGER" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuEmpId(null);
-                                  openEditEmployee(emp);
-                                }}
-                                className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
-                              >
-                                Edit details
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenMenuEmpId(null);
-                                  setDrawerDefaultTab("feedback");
-                                  setSelectedEmp(emp);
-                                }}
-                                className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
-                              >
-                                Give feedback
-                              </button>
-                            </>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuEmpId(null);
+                                openEditEmployee(emp);
+                              }}
+                              className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                            >
+                              Edit details
+                            </button>
                           )}
                         </div>
                       )}
@@ -800,7 +810,7 @@ export default function TeamPage() {
                 <div className="rounded-2xl bg-[var(--accent-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <p className="font-semibold text-[var(--text-main)] truncate">
-                      {brandCount} brands · {emp.activeTasksCount ?? 0} open tasks
+                      {brandCount} brand(s) · {emp.assignments.length} role assignment(s)
                     </p>
                     <p className="text-xs text-[var(--text-muted)] truncate">
                       Skills: {emp.skills.map((s) => s.process.code).join(", ") || "None"}

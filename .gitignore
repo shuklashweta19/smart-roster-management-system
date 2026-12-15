@@ -30,6 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
+# prisma local database backups
+/prisma/backups
+
 # env files (can opt-in for committing if needed)
 .env*
 !.env.example

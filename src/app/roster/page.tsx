@@ -23,6 +23,7 @@ import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { EmployeeCalendar } from "@/components/EmployeeCalendar";
 import {
+  RosterGridLegend,
   RosterKeyPopover,
   RosterStatusPill,
   ROSTER_STATUS_META,
@@ -503,11 +504,11 @@ export default function RosterPage() {
   return (
     <div className="space-y-5">
       <PageHeaderConfig
-        title="Roster"
+        title={viewMode === "MANAGER" ? "Roster" : "My Schedule"}
         subtitle={
           viewMode === "MANAGER"
             ? "Build this month's schedule, tap any day to edit and review coverage."
-            : "Your monthly shift schedule and assigned brands."
+            : "Your monthly shifts, leave days and assigned brands."
         }
         helpAnchor="roster"
         actions={
@@ -677,6 +678,16 @@ export default function RosterPage() {
               {effectiveViewTab !== "employee" && <RosterKeyPopover />}
             </div>
           </div>
+
+          {viewMode === "MANAGER" && effectiveViewTab !== "employee" && (
+            <RosterGridLegend
+              mode={
+                effectiveViewTab === "brand" || effectiveViewTab === "process"
+                  ? "coverage"
+                  : "people"
+              }
+            />
+          )}
 
           {/* Hidden behind "More options": Publish/Reopen, Check Rules, Filters, Week/Day toggle */}
           {showMoreOptions && viewMode === "MANAGER" && (
@@ -937,11 +948,11 @@ export default function RosterPage() {
                                 title={hol ? hol.name : isToday ? `Today (${d})` : d}
                                 className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
                                   isToday
-                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                    ? "bg-[var(--accent-primary)]/25 text-[var(--text-primary)] border-b-2 border-b-[var(--accent-primary)]"
                                     : hol
-                                      ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                                      ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        ? "bg-[var(--accent-soft)]/70 text-[var(--text-main)]"
                                         : "text-[var(--text-main)]"
                                 }`}
                               >
@@ -1034,12 +1045,12 @@ export default function RosterPage() {
                                 return (
                                   <td
                                     key={d}
-                                    className={`border-r border-[var(--border-subtle)] p-1 text-center align-middle ${
+                                    className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
                                       isToday
-                                        ? "bg-[#f4fcce]"
+                                        ? "bg-[var(--accent-primary)]/15"
                                         : isWeekend
-                                          ? "bg-[var(--accent-soft)]/50"
-                                          : ""
+                                          ? "bg-[var(--accent-soft)]/45"
+                                          : "bg-[var(--bg-card-solid)]/60"
                                     }`}
                                   >
                                     <button
@@ -1048,7 +1059,7 @@ export default function RosterPage() {
                                         setEditingCell({ employee: emp, dateStr: d })
                                       }
                                       title={`${emp.name} on ${d}: ${plainTooltip}`}
-                                      className="inline-flex items-center justify-center rounded-xl p-0.5 transition-transform hover:scale-105"
+                                      className="inline-flex items-center justify-center rounded-xl transition-transform hover:scale-105"
                                     >
                                       <RosterStatusPill
                                         code={code}
@@ -1097,11 +1108,11 @@ export default function RosterPage() {
                                 title={hol ? hol.name : isToday ? `Today (${d})` : d}
                                 className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
                                   isToday
-                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                    ? "bg-[var(--accent-primary)]/25 text-[var(--text-primary)] border-b-2 border-b-[var(--accent-primary)]"
                                     : hol
-                                      ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
+                                      ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        ? "bg-[var(--accent-soft)]/70 text-[var(--text-main)]"
                                         : "text-[var(--text-main)]"
                                 }`}
                               >
@@ -1156,32 +1167,34 @@ export default function RosterPage() {
                                   return (
                                     <td
                                       key={d}
-                                      className={`border-r border-[var(--border-subtle)] p-1 text-center text-xs text-[var(--text-muted)] ${
-                                        isToday ? "bg-[#f4fcce]" : "bg-[var(--accent-soft)]/50"
+                                      className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
+                                        isToday ? "bg-[var(--accent-primary)]/15" : "bg-[var(--accent-soft)]/35"
                                       }`}
                                       title={req.reason}
                                     >
-                                      Off
+                                      <span className="inline-flex w-full items-center justify-center rounded-xl border border-[var(--priority-low-border)] bg-[var(--priority-low-bg)] px-2 py-1 text-xs font-medium text-[var(--priority-low-text)]">
+                                        Off
+                                      </span>
                                     </td>
                                   );
                                 }
 
                                 const isGap = assigned.length < req.requiredStaff;
                                 const cellStyle = isGap
-                                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap)]/40"
+                                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap-border)]"
                                   : !hasBackup
-                                    ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk)]/40"
-                                    : "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered)]/40";
+                                    ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]"
+                                    : "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered-border)]";
 
                                 return (
                                   <td
                                     key={d}
-                                    className={`border-r border-[var(--border-subtle)] p-1 text-center ${
+                                    className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
                                       isToday
-                                        ? "bg-[#f4fcce]"
+                                        ? "bg-[var(--accent-primary)]/15"
                                         : isWeekend
-                                          ? "bg-[var(--accent-soft)]/40"
-                                          : ""
+                                          ? "bg-[var(--accent-soft)]/35"
+                                          : "bg-[var(--bg-card-solid)]/60"
                                     }`}
                                   >
                                     <button
@@ -1200,7 +1213,7 @@ export default function RosterPage() {
                                         bpConflicts[0]?.explanation ??
                                         `${assigned.length}/${req.requiredStaff} covered`
                                       }
-                                      className={`w-full rounded-full border px-1.5 py-1 text-xs font-semibold ${cellStyle}`}
+                                      className={`w-full rounded-xl border px-2 py-1 text-xs font-semibold transition-transform hover:scale-[1.03] ${cellStyle}`}
                                     >
                                       {assigned.length}/{req.requiredStaff}
                                     </button>

@@ -3,13 +3,8 @@ import {
   classifyRosterConflicts,
   computeEmployeeBandwidth,
   computeBrandWorkStatus,
-  computeMonthlyAttendanceCounts,
-  computeTaskDurationMetrics,
   computeTeamFairnessAverage,
   filterBrandsForViewer,
-  formatMinutesAsHours,
-  getTaskOverdueDays,
-  isTaskOverdue,
 } from "../workforce";
 
 describe("computeEmployeeBandwidth", () => {
@@ -68,117 +63,33 @@ describe("computeEmployeeBandwidth", () => {
   });
 });
 
-describe("computeBrandWorkStatus", () => {
-  it("returns INACTIVE when brand is inactive", () => {
+describe("computeBrandWorkStatus (manager-controlled)", () => {
+  it("returns INACTIVE when brand is inactive or explicitly set INACTIVE", () => {
     expect(
       computeBrandWorkStatus({
         isActive: false,
-        manualStatus: "ON_HOLD",
-        tasks: [{ status: "IN_PROGRESS" }],
+        manualStatus: "ONGOING",
+      })
+    ).toBe("INACTIVE");
+    expect(
+      computeBrandWorkStatus({
+        isActive: true,
+        manualStatus: "INACTIVE",
       })
     ).toBe("INACTIVE");
   });
 
-  it("respects ON_HOLD manual override on active brand", () => {
+  it("defaults active brands with null manualStatus to NOT_STARTED", () => {
     expect(
-      computeBrandWorkStatus({
-        isActive: true,
-        manualStatus: "ON_HOLD",
-        tasks: [{ status: "IN_PROGRESS" }],
-      })
-    ).toBe("ON_HOLD");
-  });
-
-  it("returns NOT_STARTED when there are no tasks or all tasks are NOT_STARTED", () => {
-    expect(
-      computeBrandWorkStatus({ isActive: true, manualStatus: null, tasks: [] })
-    ).toBe("NOT_STARTED");
-    expect(
-      computeBrandWorkStatus({
-        isActive: true,
-        manualStatus: null,
-        tasks: [{ status: "NOT_STARTED" }],
-      })
+      computeBrandWorkStatus({ isActive: true, manualStatus: null })
     ).toBe("NOT_STARTED");
   });
 
-  it("returns ONGOING when at least one task is active (IN_PROGRESS, BLOCKED, UNDER_REVIEW)", () => {
-    expect(
-      computeBrandWorkStatus({
-        isActive: true,
-        manualStatus: null,
-        tasks: [{ status: "COMPLETED" }, { status: "IN_PROGRESS" }],
-      })
-    ).toBe("ONGOING");
-  });
-
-  it("returns COMPLETED when all tasks are completed", () => {
-    expect(
-      computeBrandWorkStatus({
-        isActive: true,
-        manualStatus: null,
-        tasks: [{ status: "COMPLETED" }, { status: "COMPLETED" }],
-      })
-    ).toBe("COMPLETED");
-  });
-});
-
-describe("computeTaskDurationMetrics", () => {
-  it("flags NOT_STARTED past startDate as missedStartDate, but not future startDate", () => {
-    const res = computeTaskDurationMetrics({
-      status: "NOT_STARTED",
-      estimatedMinutes: 240,
-      actualMinutes: 0,
-      startDate: "2026-12-10",
-      deadline: "2026-12-20",
-      todayIso: "2026-12-14",
-    });
-    expect(res.isNotStarted).toBe(true);
-    expect(res.missedStartDate).toBe(true);
-    expect(res.plannedBarPercent).toBe(0);
-    expect(res.overrunBarPercent).toBe(0);
-    expect(res.isOverdue).toBe(false);
-
-    const futureTask = computeTaskDurationMetrics({
-      status: "NOT_STARTED",
-      estimatedMinutes: 120,
-      actualMinutes: 0,
-      startDate: "2026-12-20",
-      deadline: "2026-12-25",
-      todayIso: "2026-12-14",
-    });
-    expect(futureTask.missedStartDate).toBe(false);
-  });
-
-  it("splits planned green vs overrun orange bars when actual exceeds estimated", () => {
-    const res = computeTaskDurationMetrics({
-      status: "COMPLETED",
-      estimatedMinutes: 240, // 4h
-      actualMinutes: 330, // 5.5h -> 1.5h overrun
-      deadline: "2026-12-10",
-      todayIso: "2026-12-14",
-    });
-    expect(res.isNotStarted).toBe(false);
-    expect(res.additionalMinutes).toBe(90);
-    expect(res.plannedMinutesCovered).toBe(240);
-    expect(res.plannedBarPercent + res.overrunBarPercent).toBe(100);
-    expect(res.plannedBarPercent).toBe(73);
-    expect(res.overrunBarPercent).toBe(27);
-    expect(res.isOverdue).toBe(false); // Completed tasks are not marked overdue
-  });
-
-  it("detects overdue unfinished tasks and formats durations cleanly", () => {
-    const res = computeTaskDurationMetrics({
-      status: "IN_PROGRESS",
-      estimatedMinutes: 180,
-      actualMinutes: 90,
-      deadline: "2026-12-10",
-      todayIso: "2026-12-14",
-    });
-    expect(res.isOverdue).toBe(true);
-    expect(res.additionalMinutes).toBe(0);
-    expect(formatMinutesAsHours(330)).toBe("5.5h");
-    expect(formatMinutesAsHours(240)).toBe("4h");
+  it("preserves all manager-controlled statuses explicitly", () => {
+    expect(computeBrandWorkStatus({ isActive: true, manualStatus: "ONGOING" })).toBe("ONGOING");
+    expect(computeBrandWorkStatus({ isActive: true, manualStatus: "NOT_STARTED" })).toBe("NOT_STARTED");
+    expect(computeBrandWorkStatus({ isActive: true, manualStatus: "ON_HOLD" })).toBe("ON_HOLD");
+    expect(computeBrandWorkStatus({ isActive: true, manualStatus: "COMPLETED" })).toBe("COMPLETED");
   });
 });
 
@@ -210,34 +121,6 @@ describe("computeTeamFairnessAverage", () => {
   });
 });
 
-describe("computeMonthlyAttendanceCounts (Attendance consistency)", () => {
-  it("counts full-month Present (PRESENT/LATE/HALF_DAY), Absent, and approved leave days identically", () => {
-    const records = [
-      { date: "2026-12-01", status: "PRESENT" },
-      { date: "2026-12-02", status: "LATE" },
-      { date: "2026-12-03", status: "HALF_DAY" },
-      { date: "2026-12-04", status: "ABSENT" },
-      { date: "2026-11-30", status: "PRESENT" }, // previous month excluded
-    ];
-    const approvedLeaves = [
-      { startDate: "2026-12-10", endDate: "2026-12-12" },
-      { startDate: "2026-12-11", endDate: "2026-12-11" }, // overlapping leave day deduplicated
-    ];
-    const res = computeMonthlyAttendanceCounts({
-      monthKey: "2026-12",
-      records,
-      approvedLeaves,
-    });
-    expect(res.presentCount).toBe(3);
-    expect(res.presentExactCount).toBe(1);
-    expect(res.lateCount).toBe(1);
-    expect(res.halfDayCount).toBe(1);
-    expect(res.absentCount).toBe(1);
-    expect(res.leaveCount).toBe(3);
-    expect(res.leaveDates).toEqual(["2026-12-10", "2026-12-11", "2026-12-12"]);
-  });
-});
-
 describe("classifyRosterConflicts (Coverage gaps vs Rule issues vs Backup warnings)", () => {
   it("separates 16 backup warnings and rule issues from actual coverage gaps without hiding them", () => {
     const sample = [
@@ -264,7 +147,6 @@ describe("filterBrandsForViewer (Employee brand visibility)", () => {
       brandProcesses: [
         { isActive: true, assignments: [{ employeeId: "emp-1" }] },
       ],
-      tasks: [],
       rosterEmployeeIds: [],
     },
     {
@@ -272,38 +154,28 @@ describe("filterBrandsForViewer (Employee brand visibility)", () => {
       brandProcesses: [
         { isActive: true, assignments: [{ employeeId: "emp-2" }] },
       ],
-      tasks: [{ assignments: [{ employeeId: "emp-1" }] }], // assigned via task (even cross-pod)
-      rosterEmployeeIds: [],
+      rosterEmployeeIds: ["emp-1"], // covering on roster
     },
     {
       id: "b3",
       brandProcesses: [
-        { isActive: true, assignments: [{ employeeId: "emp-2" }] },
-      ],
-      tasks: [],
-      rosterEmployeeIds: ["emp-1"], // covering on roster
-    },
-    {
-      id: "b4",
-      brandProcesses: [
         { isActive: true, assignments: [{ employeeId: "emp-3" }] },
       ],
-      tasks: [],
       rosterEmployeeIds: [],
     },
   ];
 
-  it("gives Managers full visibility and scopes Employees to assigned/task/cover brands", () => {
+  it("gives Managers full visibility and scopes Employees to assigned or roster-covering brands", () => {
     expect(
       filterBrandsForViewer({ brands, viewerRole: "Manager" }).map((b) => b.id)
-    ).toEqual(["b1", "b2", "b3", "b4"]);
+    ).toEqual(["b1", "b2", "b3"]);
     expect(
       filterBrandsForViewer({
         brands,
         viewerRole: "Employee",
         viewerEmployeeId: "emp-1",
       }).map((b) => b.id)
-    ).toEqual(["b1", "b2", "b3"]);
+    ).toEqual(["b1", "b2"]);
     expect(
       filterBrandsForViewer({
         brands,
@@ -311,22 +183,5 @@ describe("filterBrandsForViewer (Employee brand visibility)", () => {
         viewerEmployeeId: "",
       })
     ).toEqual([]);
-  });
-});
-
-describe("Overdue task detection helpers", () => {
-  it("flags overdue unfinished tasks, computes days late, and ignores completed or due-today tasks", () => {
-    expect(
-      isTaskOverdue({ deadline: "2026-12-12", status: "IN_PROGRESS" }, "2026-12-15")
-    ).toBe(true);
-    expect(getTaskOverdueDays("2026-12-12", "2026-12-15")).toBe(3);
-
-    expect(
-      isTaskOverdue({ deadline: "2026-12-15", status: "NOT_STARTED" }, "2026-12-15")
-    ).toBe(false);
-    expect(
-      isTaskOverdue({ deadline: "2026-12-12", status: "COMPLETED" }, "2026-12-15")
-    ).toBe(false);
-    expect(getTaskOverdueDays("2026-12-15", "2026-12-15")).toBe(0);
   });
 });

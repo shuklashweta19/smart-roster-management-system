@@ -22,7 +22,6 @@ type GuideGroupName =
   | "Coverage"
   | "Leave"
   | "People and Brands"
-  | "Employee tasks"
   | "Undo";
 
 interface TaskGuide {
@@ -50,11 +49,7 @@ const GUIDE_GROUPS: Array<{ name: GuideGroupName; summary: string }> = [
   },
   {
     name: "People and Brands",
-    summary: "Add team members or brands, configure calendars, check load and give feedback.",
-  },
-  {
-    name: "Employee tasks",
-    summary: "Assign tasks from Team, log progress and record daily attendance check-ins.",
+    summary: "Add team members or brands, configure calendars and manage assignments.",
   },
   {
     name: "Undo",
@@ -229,43 +224,6 @@ const WHAT_TO_DO: TaskGuide[] = [
     cta: "Open Brands",
   },
   {
-    id: "give-feedback",
-    group: "People and Brands",
-    anchor: "team",
-    title: "Give private feedback",
-    steps: [
-      "Open Team and click a person's card.",
-      "Open the Feedback tab in their profile panel.",
-      "Pick Praise, Improvement or General, write your note and click Save feedback.",
-    ],
-    href: "/team",
-    cta: "Open Team",
-  },
-  {
-    id: "assign-task",
-    group: "Employee tasks",
-    anchor: "team",
-    title: "Assign a task and track it",
-    steps: [
-      "Open Team, click a person's card, open the Tasks tab and click Assign task.",
-      "In Employee view, open Tasks from the sidebar and expand any row with Start / Update to log hours.",
-    ],
-    href: "/team",
-    cta: "Open Team",
-  },
-  {
-    id: "check-in-attendance",
-    group: "Employee tasks",
-    anchor: "overview",
-    title: "Check in for attendance",
-    steps: [
-      "Open the user menu in the top-right header and switch to Employee view.",
-      "Click Check in on Dashboard, or open Attendance from the Employee sidebar.",
-    ],
-    href: "/",
-    cta: "Open Dashboard",
-  },
-  {
     id: "undo-change",
     group: "Undo",
     anchor: "roster",
@@ -284,9 +242,9 @@ const FEATURE_MAP = [
   { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Clean exception grid, Day tiles, More options → History and undo" },
   { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review dated gaps first and grouped no-backup brand risks, with Suggested cover in one click.", key: "Dated gaps first, Brand risk groups, Suggested cover, Handover card" },
   { anchor: "leave", name: "Leave and time off", href: "/leave", purpose: "Review time-off requests, preview leave impact per request, check day tiles, holidays and comp-offs.", key: "Preview impact button, Tile calendar, Holidays, Comp-offs" },
-  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, assign tasks and send private feedback.", key: "Search & filter chips, 6-tab profile drawer, Tasks tab + Assign task, Feedback" },
-  { anchor: "brands", name: "Brands", href: "/brands", purpose: "Track brand status, separate Days covered & Backup badges, operating calendars and handover notes.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
-  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary, status icon key and walkthrough.", key: "Search bar, 6 task groups, 7-page feature map, Glossary" },
+  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, manage pods, skills and brand allocations.", key: "Search & filter chips, 4-tab profile drawer (Overview, Skills, Brands, Leave), Fairness score" },
+  { anchor: "brands", name: "Brands", href: "/brands", purpose: "Manage brand priority, operational status (Ongoing, Not started, On hold, Completed, Inactive), backup coverage and handover notes.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
+  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary, status icon key and walkthrough.", key: "Search bar, 5 task groups, 7-page feature map, Glossary" },
 ];
 
 const GLOSSARY = [
@@ -299,7 +257,7 @@ const GLOSSARY = [
   { term: "Needs one more person", desc: "A brand needs 2+ people on a busy day, but fewer are scheduled." },
   { term: "Comp-off", desc: "A compensatory day off earned when someone works on a public holiday or scheduled day off." },
   { term: "Draft vs. Published", desc: "Draft schedules allow manual edits and automatic repairs; Published schedules are locked to protect final plans." },
-  { term: "Attendance vs. Roster", desc: "Roster is the planned shift ahead of time; Attendance records real daily check-ins." },
+  { term: "Brand status vs. Priority", desc: "Managers set both Brand operational status (Ongoing, Not started, On hold, Completed, Inactive) and account Priority tier independently." },
   { term: "Handover card", desc: "Short summary of brand contact, regular tasks and pending items shown during Apply cover." },
 ];
 
@@ -386,7 +344,7 @@ export default function HelpPage() {
           <div className="flex items-center gap-2">
             <Compass className="h-5 w-5 text-[var(--text-main)]" />
             <h2 className="text-lg font-medium text-[var(--text-main)]">
-              What do you want to do? ({filteredTasks.length} guides in 6 groups)
+              What do you want to do? ({filteredTasks.length} guides in {GUIDE_GROUPS.length} groups)
             </h2>
           </div>
           <span className="text-xs text-[var(--text-muted)]">
@@ -561,7 +519,7 @@ export default function HelpPage() {
               <ul className="space-y-1 text-zinc-700 list-disc pl-4">
                 <li>Build, edit &amp; publish schedules</li>
                 <li>Add people, pods &amp; brands</li>
-                <li>Assign tasks &amp; private feedback</li>
+                <li>Set brand priority, status &amp; handover notes</li>
                 <li>Preview impact &amp; approve leave</li>
                 <li>Undo changes in History</li>
               </ul>
@@ -572,11 +530,11 @@ export default function HelpPage() {
                 Employee view
               </p>
               <ul className="space-y-1 text-zinc-700 list-disc pl-4">
-                <li>Check in daily for attendance</li>
-                <li>View Assigned to you &amp; Urgent pop-up</li>
-                <li>Click Start / Update &amp; log hours</li>
-                <li>Browse your large day-tile calendar</li>
-                <li>Read Feedback for you</li>
+                <li>Browse your My Schedule day-tile calendar</li>
+                <li>Tap any day to see brand &amp; process shifts</li>
+                <li>Request leave &amp; check safe leave dates</li>
+                <li>Track available comp-offs &amp; holidays</li>
+                <li>View assigned brands &amp; handover notes</li>
               </ul>
             </div>
           </div>
@@ -598,10 +556,10 @@ export default function HelpPage() {
               Open <strong>Needs attention</strong> to pick a gap and click <strong>Apply cover</strong> under <strong>Suggested cover</strong>.
             </li>
             <li>
-              Open <strong>Team</strong> to give feedback or assign tasks inside the <strong>Tasks</strong> tab, and <strong>Leave and time off</strong> for <strong>Preview impact</strong>.
+              Open <strong>Leave and time off</strong> for <strong>Preview impact</strong> and <strong>Brands</strong> to set operational status, backup cover and handover cards.
             </li>
             <li>
-              Open the header user menu to switch to <strong>Employee view</strong>, test <strong>Check in</strong>, <strong>Tasks</strong> and <strong>Feedback for you</strong>.
+              Open the header user menu to switch to <strong>Employee view</strong> and explore <strong>My Schedule</strong>, <strong>Leave and time off</strong> and <strong>My Brands</strong>.
             </li>
           </ol>
         </div>

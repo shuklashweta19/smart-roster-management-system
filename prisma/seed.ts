@@ -7,11 +7,8 @@ import {
   LeaveType,
   LeaveStatus,
   CompOffStatus,
-  TaskPriority,
-  TaskStatus,
-  FeedbackCategory,
-  AttendanceStatus,
-  NotificationType,
+  BrandPriority,
+  BrandWorkStatus,
 } from "@prisma/client";
 
 const prisma = new PrismaClient();
@@ -31,13 +28,6 @@ async function main() {
 
   console.log("Clearing existing data...");
   // Delete in dependency-safe order
-  await prisma.notification.deleteMany();
-  await prisma.attendanceRecord.deleteMany();
-  await prisma.employeeFeedback.deleteMany();
-  await prisma.taskTimeEntry.deleteMany();
-  await prisma.taskProgressUpdate.deleteMany();
-  await prisma.taskAssignment.deleteMany();
-  await prisma.task.deleteMany();
   await prisma.changeHistory.deleteMany();
   await prisma.rosterConflict.deleteMany();
   await prisma.rosterBrandAssignment.deleteMany();
@@ -584,21 +574,30 @@ async function main() {
   ];
 
   const createdBrandProcesses: Record<string, Record<string, string>> = {};
-  const createdBrands: Record<string, { id: string; name: string }> = {};
 
   let brandIdx = 0;
   const brandPriorities = [
-    TaskPriority.URGENT,
-    TaskPriority.HIGH,
-    TaskPriority.MEDIUM,
-    TaskPriority.LOW,
+    BrandPriority.URGENT,
+    BrandPriority.HIGH,
+    BrandPriority.MEDIUM,
+    BrandPriority.LOW,
+  ];
+  const brandStatuses = [
+    BrandWorkStatus.ONGOING,
+    BrandWorkStatus.ONGOING,
+    BrandWorkStatus.NOT_STARTED,
+    BrandWorkStatus.ON_HOLD,
   ];
   for (const b of brandSeeds) {
     const slug = b.name.toLowerCase().replace(/[^a-z0-9]+/g, "");
     const assignedPriority =
       b.name === "StrideKicks India" || b.name === "GlowSkin Botanics"
-        ? TaskPriority.URGENT
+        ? BrandPriority.URGENT
         : brandPriorities[brandIdx % brandPriorities.length];
+    const assignedStatus =
+      b.mode === "MULTI"
+        ? BrandWorkStatus.ONGOING
+        : brandStatuses[brandIdx % brandStatuses.length];
     brandIdx++;
     const brand = await prisma.brand.create({
       data: {
@@ -608,6 +607,7 @@ async function main() {
         podId: pods[b.podIndex].id,
         isActive: true,
         priority: assignedPriority,
+        manualStatus: assignedStatus,
         contactName: b.contactName,
         contactChannel: b.contactChannel,
         handoverTasks: b.handoverTasks,
@@ -615,7 +615,6 @@ async function main() {
         notes: `${b.mode === "SINGLE" ? "Single-operator" : "Multi-operator"} brand in ${pods[b.podIndex].name}.`,
       },
     });
-    createdBrands[b.name] = brand;
 
     createdBrandProcesses[b.name] = {};
 
@@ -830,328 +829,9 @@ async function main() {
     ],
   });
 
-  console.log("Seeding tasks, time entries, attendance, feedback, and notifications...");
-  const taskSeeds = [
-    {
-      title: "Clear VIP Gorgias Escalation Queue",
-      description: "Resolve 2 urgent refund pickup tickets and send proactive courier updates.",
-      brandName: "GlowSkin Botanics",
-      processCode: "CS",
-      assigneeIdx: 0, // Aarav (Pod Lead covering)
-      priority: TaskPriority.URGENT,
-      status: TaskStatus.IN_PROGRESS,
-      startDate: "2026-12-14",
-      deadline: "2026-12-14",
-      estimatedMinutes: 120,
-      actualMinutes: 90,
-      remainingMinutes: 30,
-      startedAt: new Date("2026-12-14T05:00:00.000Z"),
-    },
-    {
-      title: "Monthly Brand Performance Report",
-      description: "Compile CS SLA, ACC recovery rate, and NDR return metrics for client review.",
-      brandName: "AuraCleanse Studio",
-      processCode: "RETENTION",
-      assigneeIdx: 6, // Vikram
-      priority: TaskPriority.HIGH,
-      status: TaskStatus.COMPLETED,
-      startDate: "2026-12-10",
-      deadline: "2026-12-13",
-      estimatedMinutes: 240,
-      actualMinutes: 330, // 5.5h vs 4h estimate -> shows orange overrun!
-      remainingMinutes: 0,
-      startedAt: new Date("2026-12-10T05:00:00.000Z"),
-      completedAt: new Date("2026-12-13T11:30:00.000Z"),
-    },
-    {
-      title: "Winter Drop Abandoned Cart WhatsApp Flow",
-      description: "Update promo code HOLIDAY20 sequence and verify link tracking before drop.",
-      brandName: "StrideKicks India",
-      processCode: "ACC",
-      assigneeIdx: 18, // Manish
-      priority: TaskPriority.URGENT,
-      status: TaskStatus.NOT_STARTED,
-      startDate: "2026-12-14",
-      deadline: "2026-12-15",
-      estimatedMinutes: 90,
-      actualMinutes: 0,
-      remainingMinutes: 90,
-    },
-    {
-      title: "North Zone Delhivery NDR Audit",
-      description: "Follow up on 14 delayed surface shipments and trigger re-attempt calls.",
-      brandName: "NutriCore Pro",
-      processCode: "NDR",
-      assigneeIdx: 14, // Aditya
-      priority: TaskPriority.HIGH,
-      status: TaskStatus.IN_PROGRESS,
-      startDate: "2026-12-13",
-      deadline: "2026-12-16",
-      estimatedMinutes: 180,
-      actualMinutes: 120,
-      remainingMinutes: 60,
-      startedAt: new Date("2026-12-13T06:00:00.000Z"),
-    },
-    {
-      title: "Subscription Pause Win-Back Outreach",
-      description: "Call top 20 churn-risk subscribers with 15% loyalty renewal offer.",
-      brandName: "VitalFuel Nutrition",
-      processCode: "RETENTION",
-      assigneeIdx: 9, // Kavya
-      priority: TaskPriority.MEDIUM,
-      status: TaskStatus.UNDER_REVIEW,
-      startDate: "2026-12-11",
-      deadline: "2026-12-18",
-      estimatedMinutes: 180,
-      actualMinutes: 150,
-      remainingMinutes: 15,
-      startedAt: new Date("2026-12-11T05:30:00.000Z"),
-    },
-    {
-      title: "Firmware v2.4 Pairing FAQ Update",
-      description: "Publish updated macro responses in helpdesk for Bluetooth pairing tickets.",
-      brandName: "VoltEdge Audio",
-      processCode: "CS",
-      assigneeIdx: 26, // Yashvardhan
-      priority: TaskPriority.LOW,
-      status: TaskStatus.BLOCKED,
-      startDate: "2026-12-12",
-      deadline: "2026-12-19",
-      estimatedMinutes: 60,
-      actualMinutes: 30,
-      remainingMinutes: 45,
-      startedAt: new Date("2026-12-12T08:00:00.000Z"),
-    },
-    {
-      title: "Overdue Courier Claim Documentation",
-      description: "Upload unboxing photos and airway bills for lost shipment #ZR-902.",
-      brandName: "ZenRoot Greens",
-      processCode: "NDR",
-      assigneeIdx: 10, // Arjun
-      priority: TaskPriority.HIGH,
-      status: TaskStatus.NOT_STARTED,
-      startDate: "2026-12-10",
-      deadline: "2026-12-12", // overdue
-      estimatedMinutes: 60,
-      actualMinutes: 0,
-      remainingMinutes: 60,
-    },
-  ];
-
-  const createdTasks = [];
-  for (const t of taskSeeds) {
-    const assignee = employees[t.assigneeIdx];
-    const createdTask = await prisma.task.create({
-      data: {
-        title: t.title,
-        description: t.description,
-        brandId: createdBrands[t.brandName].id,
-        processId: processByCode[t.processCode].id,
-        priority: t.priority,
-        status: t.status,
-        startDate: utcDate(t.startDate),
-        deadline: utcDate(t.deadline),
-        estimatedMinutes: t.estimatedMinutes,
-        actualMinutes: t.actualMinutes,
-        remainingMinutes: t.remainingMinutes,
-        startedAt: t.startedAt ?? null,
-        completedAt: t.completedAt ?? null,
-        createdByRole: "Manager",
-        createdByName: "Operations Manager",
-        lastUpdatedByName: t.actualMinutes > 0 ? assignee.name : "Operations Manager",
-        lastUpdatedAt: new Date(),
-        assignments: {
-          create: { employeeId: assignee.id },
-        },
-        progressUpdates: {
-          create: {
-            authorEmployeeId: t.actualMinutes > 0 ? assignee.id : null,
-            authorRole: t.actualMinutes > 0 ? "Employee" : "Manager",
-            authorName: t.actualMinutes > 0 ? assignee.name : "Operations Manager",
-            newStatus: t.status,
-            note:
-              t.status === TaskStatus.BLOCKED
-                ? "Waiting on firmware engineering sign-off."
-                : t.status === TaskStatus.COMPLETED
-                  ? "Report delivered and shared with client POC."
-                  : "Task initialized and active.",
-            blockerNote:
-              t.status === TaskStatus.BLOCKED
-                ? "Need v2.4 changelog PDF from VoltEdge team."
-                : null,
-            remainingMinutes: t.remainingMinutes,
-          },
-        },
-        ...(t.actualMinutes > 0
-          ? {
-              timeEntries: {
-                create: {
-                  employeeId: assignee.id,
-                  minutesSpent: t.actualMinutes,
-                  note: "Initial work log",
-                },
-              },
-            }
-          : {}),
-      },
-    });
-    createdTasks.push(createdTask);
-  }
-
-  // Seed Manager-to-Employee Feedback
-  await prisma.employeeFeedback.createMany({
-    data: [
-      {
-        employeeId: employees[6].id, // Vikram
-        authorRole: "Manager",
-        authorName: "Operations Manager",
-        title: "Thorough Monthly Brand Report",
-        description:
-          "Great depth on the AuraCleanse retention cohort breakdown. Next month let's automate the CSV export step so it stays within the 4-hour estimate.",
-        category: FeedbackCategory.WORK_QUALITY,
-        feedbackDate: utcDate("2026-12-13"),
-        rating: 4,
-        brandId: createdBrands["AuraCleanse Studio"].id,
-        taskId: createdTasks[1].id,
-        isPrivate: true,
-      },
-      {
-        employeeId: employees[0].id, // Aarav
-        authorRole: "Manager",
-        authorName: "Operations Manager",
-        title: "Fast Escalation Ownership",
-        description:
-          "Appreciate stepping in immediately to cover GlowSkin VIP queue while Ananya is on planned leave.",
-        category: FeedbackCategory.OWNERSHIP,
-        feedbackDate: utcDate("2026-12-14"),
-        rating: 5,
-        brandId: createdBrands["GlowSkin Botanics"].id,
-        taskId: createdTasks[0].id,
-        isPrivate: true,
-      },
-      {
-        employeeId: employees[9].id, // Kavya
-        authorRole: "Manager",
-        authorName: "Operations Manager",
-        title: "Strong Retention Call Conversion",
-        description:
-          "Saved 8 out of 12 pause requests this week with clear, empathetic follow-ups.",
-        category: FeedbackCategory.APPRECIATION,
-        feedbackDate: utcDate("2026-12-12"),
-        rating: 5,
-        brandId: createdBrands["VitalFuel Nutrition"].id,
-        taskId: createdTasks[4].id,
-        isPrivate: true,
-      },
-      {
-        employeeId: employees[18].id, // Manish
-        authorRole: "Manager",
-        authorName: "Operations Manager",
-        title: "Winter Drop Handover Reminder",
-        description:
-          "Please keep courier cutoff updates pinned in Slack ahead of Dec 20 drop day.",
-        category: FeedbackCategory.GENERAL,
-        feedbackDate: utcDate("2026-12-14"),
-        rating: 4,
-        brandId: createdBrands["StrideKicks India"].id,
-        isPrivate: true,
-      },
-    ],
-  });
-
-  // Seed Attendance Records for Dec 1-14, 2026 (kept strictly separate from Roster W status)
-  const attendanceRows: Array<{
-    employeeId: string;
-    date: Date;
-    status: AttendanceStatus;
-    checkInNote: string | null;
-  }> = [];
-  for (let day = 1; day <= 14; day++) {
-    const iso = `2026-12-${String(day).padStart(2, "0")}`;
-    const dateObj = utcDate(iso);
-    const dow = dateObj.getUTCDay();
-    for (let idx = 0; idx < employees.length; idx++) {
-      // Skip Sundays for half the team and leave Ananya unmarked/absent on Dec 14 leave
-      if (idx === 1 && day === 14) continue;
-      if (dow === 0 && idx % 2 === 0) continue;
-      const status =
-        day === 14 && idx === 11
-          ? AttendanceStatus.LATE
-          : day === 12 && idx === 22
-            ? AttendanceStatus.HALF_DAY
-            : day === 11 && idx === 19
-              ? AttendanceStatus.ABSENT
-              : AttendanceStatus.PRESENT;
-      attendanceRows.push({
-        employeeId: employees[idx].id,
-        date: dateObj,
-        status,
-        checkInNote:
-          status === AttendanceStatus.LATE
-            ? "Logged in at 10:25 AM IST"
-            : status === AttendanceStatus.HALF_DAY
-              ? "Morning shift only"
-              : null,
-      });
-    }
-  }
-  await prisma.attendanceRecord.createMany({
-    skipDuplicates: true,
-    data: attendanceRows,
-  });
-
-  // Seed Notifications
-  await prisma.notification.createMany({
-    data: [
-      {
-        recipientEmployeeId: employees[0].id, // Aarav
-        recipientRole: "EMPLOYEE",
-        type: NotificationType.URGENT_TASK,
-        title: "Urgent Task: Clear VIP Gorgias Escalation Queue",
-        message: "Assigned for GlowSkin Botanics (CS) — deadline 2026-12-14.",
-        linkUrl: "/tasks",
-        isRead: false,
-      },
-      {
-        recipientEmployeeId: employees[18].id, // Manish
-        recipientRole: "EMPLOYEE",
-        type: NotificationType.URGENT_TASK,
-        title: "Urgent Task: Winter Drop Abandoned Cart WhatsApp Flow",
-        message: "Assigned for StrideKicks India (ACC) — deadline 2026-12-15.",
-        linkUrl: "/tasks",
-        isRead: false,
-      },
-      {
-        recipientEmployeeId: employees[6].id, // Vikram
-        recipientRole: "EMPLOYEE",
-        type: NotificationType.MANAGER_FEEDBACK,
-        title: "New Manager Feedback: Thorough Monthly Brand Report",
-        message: "Operations Manager shared Work Quality feedback on AuraCleanse Studio.",
-        linkUrl: "/team",
-        isRead: false,
-      },
-      {
-        recipientEmployeeId: null,
-        recipientRole: "MANAGER",
-        type: NotificationType.TASK_OVERDUE,
-        title: "Overdue Task: Overdue Courier Claim Documentation",
-        message: "ZenRoot Greens (NDR) task assigned to Arjun Malhotra passed its Dec 12 deadline.",
-        linkUrl: "/tasks",
-        isRead: false,
-      },
-      {
-        recipientEmployeeId: null,
-        recipientRole: "MANAGER",
-        type: NotificationType.LEAVE_DECISION,
-        title: "3 Pending Leave Requests Awaiting Review",
-        message: "Review Manish Tiwari, Kavya Menon, and Yashvardhan Singh leave requests with the What-If simulator.",
-        linkUrl: "/leave",
-        isRead: false,
-      },
-    ],
-  });
-
-  console.log("Seed completed: 4 pods, 32 employees, 4 processes, 20 brands, tasks, attendance, feedback, holidays, leaves, comp-offs, notifications.");
+  console.log(
+    "Seed completed: 4 pods, 32 employees, 4 processes, 20 brands, overrides, holidays, leaves, and comp-offs."
+  );
 }
 
 main()

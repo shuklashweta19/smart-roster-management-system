@@ -22,6 +22,7 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
   - **Employee Fairness Scores**: 0–100 score per employee tracking weekly offs, cover shifts, holidays worked, overridden preferences, and average daily load.
 - **Brands, Calendars & Backups (`/brands`)**:
   - Full CRUD for **Brands**, **Brand-Processes**, **Primary & Named Backup** assignments, and inline-editable **Handover Cards** (`contactName`, `contactChannel`, `handoverTasks`, `pendingItems`, `notes`).
+  - Manager-controlled **Account Priority** (`URGENT`, `HIGH`, `MEDIUM`, `LOW`) and explicit **Operational Status** (`ONGOING`, `NOT_STARTED`, `ON_HOLD`, `COMPLETED`, `INACTIVE`).
   - Per brand-process operating calendars: `365 Days`, `Daily Except Public Holidays`, or `Off Sundays & Holidays`, plus `minStaff`, `workloadWeight`, and **date-specific overrides** (e.g., sale days or maintenance closures).
 - **Leave, Simulator, Comp-Offs & Holidays (`/leave`)**:
   - Request, approve, reject, or cancel leaves (`PLANNED`, `SICK`, `EMERGENCY`, `COMP_OFF`).
@@ -41,8 +42,9 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
   - **Draft / Published** states: `PUBLISHED` rosters lock manual edits, regeneration, and automatic repairs until reopened as `DRAFT`.
   - **Targeted Repair**: Approving/cancelling leaves or changing availability/holidays/brand rules automatically repairs only affected dates on `DRAFT` rosters while preserving unaffected dates and `isManualOverride` edits.
   - **Change History with Transactional Undo**: Reverts edits, replacements, sick days, and publish/reopen actions inside a database transaction and immediately re-validates.
-- **Manager / Employee View Switcher**:
-  - Top-bar toggle switches between **Manager View** (full management) and **Employee View** (scoped self-service for a selected employee).
+- **Manager / Employee View Switcher & Built-In Help (`/help`)**:
+  - Header user-menu toggle switches between **Manager View** (Dashboard, Roster, Needs attention, Leave & time off, Team, Brands, History, Help) and **Employee View** (**My Schedule** `/roster`, **Leave & time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls).
+  - Sticky monthly roster grid supports Company, Pod, Brand, Process, and Employee day-tile views across Draft and Published states.
 
 ---
 
@@ -57,22 +59,24 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
 ### Folder Structure
 ```text
 prisma/
-  schema.prisma            # 15-table relational database schema
+  schema.prisma            # 16-table relational database schema
   migrations/              # SQL migration history
   seed.ts                  # Idempotent fictional dataset (4 pods, 32 employees, 20 brands)
 src/
   app/
-    api/                   # Next.js Route Handlers (CRUD, roster, scheduler, history)
-    brands/                # Brands, calendars, overrides, backups & handover notes UI
-    conflicts/             # Conflict diagnostics & scheduler runner UI
-    history/               # Audit log UI (who, what, when, why)
-    leave/                 # Leaves, comp-offs & public holidays UI
-    roster/                # Sticky monthly roster grid (5 views + cell editor)
-    team/                  # Employees, pods, pod leads & processes UI
-    page.tsx               # Operations dashboard
-  components/              # AppShell, ViewModeContext, StatusBadge, RosterCellModal, HandoverCard, SickDayModal
+    api/                   # Next.js Route Handlers (CRUD, roster, scheduler, bandwidth, history)
+    brands/                # Brands, priorities, manual status, calendars, backups & handover notes UI
+    conflicts/             # Needs attention & ranked cover UI
+    help/                  # Searchable user guide & glossary UI
+    history/               # Audit log & transactional undo UI
+    leave/                 # Leaves, what-if simulator, calendar, comp-offs & holidays UI
+    roster/                # Monthly roster grid (5 views, day tiles & cell editor) / Employee My Schedule
+    team/                  # Employees, bandwidth, fairness, pods, pod leads & skills UI
+    page.tsx               # Manager operations dashboard (Employees redirect to /roster)
+  components/              # AppShell, ViewModeContext, PillTabs, EmployeeCalendar, EmployeeProfileDrawer, AddBrandWizard, RosterCellModal, HandoverCard, SickDayModal
   lib/
     prisma.ts              # Singleton PrismaClient + automatic Supabase pooler guard
+    workforce.ts           # Bandwidth, brand status, fairness & conflict classification helpers
     validators.ts          # Shared pure validation helpers
     scheduler/
       types.ts             # Pure TypeScript scheduler interfaces
@@ -88,13 +92,13 @@ src/
 
 ## 3. Database Schema Overview
 
-Defined in [`prisma/schema.prisma`](prisma/schema.prisma) across 15 models:
+Defined in [`prisma/schema.prisma`](prisma/schema.prisma) across 16 models:
 
 1. **`Pod`**: Operational pods (`name`, `description`, `leadId` unique FK to `Employee`).
 2. **`Employee`**: Staff profiles, `isActive`, `dailyWorkloadLimit`, `weeklyOffMode` (`FIXED`/`PREFERRED`/`ROTATIONAL`), `weeklyOffCount`, `preferredOffDays` (`Int[]`).
 3. **`Process`**: Core operational processes (`CS`, `ACC`, `RETENTION`, `NDR`) and `defaultWorkloadWeight`.
 4. **`EmployeeProcessSkill`**: Qualified skills per `[employeeId, processId]` with `proficiency` (`TRAINED`, `EXPERT`, `LEAD`).
-5. **`Brand`**: D2C brand metadata + editable handover notes (`contactName`, `contactChannel`, `handoverTasks`, `pendingItems`, `notes`).
+5. **`Brand`**: D2C brand metadata, `priority` (`BrandPriority`), manager-controlled `manualStatus` (`BrandWorkStatus`), and editable handover notes (`contactName`, `contactChannel`, `handoverTasks`, `pendingItems`, `notes`).
 6. **`BrandProcess`**: Brand × Process configuration (`calendarType`, `minStaff`, `workloadWeight`, unique `[brandId, processId]`).
 7. **`BrandProcessOverride`**: Date-specific `isOpen` / `minStaffOverride` overrides (`unique [brandProcessId, date]`).
 8. **`BrandProcessAssignment`**: `PRIMARY` and ordered `BACKUP` assignments (`unique [brandProcessId, employeeId]`).
@@ -104,7 +108,8 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma) across 15 models:
 12. **`RosterMonth`**: Monthly roster header (`monthKey` e.g. `2026-12`, `status`: `DRAFT` | `PUBLISHED`).
 13. **`RosterDayStatus`**: Daily code (`W`, `WO`, `L`, `H`, `CO`) + `isManualOverride` (`unique [rosterMonthId, employeeId, date]`).
 14. **`RosterBrandAssignment`**: Employee × BrandProcess × Date coverage records + `isReplacement` + `isManualOverride`.
-15. **`RosterConflict` & `ChangeHistory`**: Persisted plain-English conflict explanations and full audit snapshots (`beforeSnapshot`, `afterSnapshot`, `affectedDates`).
+15. **`RosterConflict`**: Persisted plain-English conflict explanations (`NO_ONE_AVAILABLE`, `UNDERSTAFFED`, `EXCESS_WORKLOAD`, `LEAVE_CLASH`, `WEEKLY_OFF_VIOLATION`, `PREFERENCE_BROKEN`, `NO_BACKUP_RISK`).
+16. **`ChangeHistory`**: Transactional audit snapshots (`beforeSnapshot`, `afterSnapshot`, `affectedDates`, `isUndone`).
 
 ---
 
@@ -238,11 +243,11 @@ npm run build  # Runs prisma generate && next build --webpack
 ```
 
 ### Quick Demo Flow
-1. **Dashboard (`/`)**: View today's gaps, 4 at-risk brands missing backups, and 3 pending leaves.
-2. **Team (`/team`)**: Browse 32 employees across 4 pods, inspect weekly-off patterns, workload limits, and process skills.
-3. **Brands (`/brands`)**: Filter by *Missing Named Backup Only*, expand *GlowSkin Botanics* or *AuraCleanse Studio*, and inspect calendars, overrides, and handover notes.
-4. **Conflicts (`/conflicts`) & Roster (`/roster`)**: Generate `2026-12`, switch between **Company / Pod / Brand / Process / Employee** views, click any cell to edit status or coverage with instant re-validation, and toggle **Publish Roster / Reopen as Draft**.
-5. **Leave (`/leave`) & History (`/history`)**: Approve a pending leave to watch targeted auto-repair update only affected dates, then inspect `/history` and toggle **Manager / Employee** in the top bar.
+1. **Dashboard (`/`)**: View gaps today, at-risk brands, pending leave count, days covered, Needs attention, team Fairness score, and recent changes (or trigger **Mark sick**).
+2. **Team (`/team`)**: Browse 32 employees across 4 pods, search/filter by availability, inspect weekly-off patterns, workload limits, and process skills.
+3. **Brands (`/brands`)**: Filter by *At-risk brands*, update explicit account **Priority** & **Status**, expand any brand to inspect calendars, overrides, one-click free-to-assign backups, and handover notes.
+4. **Needs attention (`/conflicts`) & Roster (`/roster`)**: Generate `2026-12`, switch between **Company / Pod / Brand / Process / Employee** views, apply ranked backup cover in one click, edit cells with instant re-validation, and toggle **Publish Schedule / Reopen Draft**.
+5. **Leave (`/leave`) & History (`/history`)**: Click **Preview impact** on a pending leave before approving to run the read-only What-If simulator, inspect transactional Undo in `/history`, and switch to **Employee View** from the header user menu to test **My Schedule** (`/roster`).
 
 ---
 
@@ -293,6 +298,6 @@ npm run build  # Runs prisma generate && next build --webpack
 
 ### 8. If you had one additional week, what would you improve first?
 1. **Authentication & Role-Based Access Control**: Replace the demo Manager/Employee switcher with real user accounts and Pod Lead scoping so employees only submit their own leaves and managers/pod leads have enforced permissions.
-2. **Notifications & Handover Delivery**: Send Slack/email alerts when a brand becomes `NO_ONE_AVAILABLE`, a leave is approved/rejected, or a cover operator is assigned a handover card.
+2. **Webhook Alerts & Handover Delivery**: Send Slack/email alerts when a brand becomes `NO_ONE_AVAILABLE`, a leave is approved/rejected, or a cover operator is assigned a handover card.
 3. **End-to-End Browser Tests & Multi-Month Continuity**: Add Playwright tests for critical UI flows (cell editing, What-If simulation, sick-day confirmation, Undo) and extend `groupDatesIntoWeeks` across month boundaries so week-long off-day checks seamlessly span the last days of one month into the first days of the next.
 

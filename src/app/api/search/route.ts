@@ -10,10 +10,10 @@ export async function GET(req: Request) {
     const employeeId = searchParams.get("employeeId");
 
     if (!q) {
-      return NextResponse.json({ employees: [], brands: [], tasks: [] });
+      return NextResponse.json({ employees: [], brands: [] });
     }
 
-    const [employees, brands, tasks] = await Promise.all([
+    const [employees, brands] = await Promise.all([
       role === "Manager"
         ? prisma.employee.findMany({
             where: {
@@ -56,9 +56,9 @@ export async function GET(req: Request) {
                         },
                       },
                       {
-                        tasks: {
+                        brandProcesses: {
                           some: {
-                            assignments: { some: { employeeId } },
+                            rosterAssignments: { some: { employeeId } },
                           },
                         },
                       },
@@ -76,33 +76,9 @@ export async function GET(req: Request) {
           pod: { select: { name: true } },
         },
       }),
-      prisma.task.findMany({
-        where: {
-          AND: [
-            {
-              OR: [
-                { title: { contains: q, mode: "insensitive" } },
-                { description: { contains: q, mode: "insensitive" } },
-                { brand: { name: { contains: q, mode: "insensitive" } } },
-              ],
-            },
-            ...(role === "Employee" && employeeId
-              ? [{ assignments: { some: { employeeId } } }]
-              : []),
-          ],
-        },
-        take: 6,
-        select: {
-          id: true,
-          title: true,
-          priority: true,
-          status: true,
-          brand: { select: { name: true } },
-        },
-      }),
     ]);
 
-    return NextResponse.json({ employees, brands, tasks });
+    return NextResponse.json({ employees, brands });
   } catch (err) {
     return handleApiError(err, "Search failed.");
   }

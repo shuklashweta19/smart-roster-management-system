@@ -34,14 +34,6 @@ export async function GET() {
               },
             },
           },
-          taskAssignments: {
-            where: { task: { status: { not: "COMPLETED" } } },
-            include: {
-              task: {
-                select: { id: true, title: true, priority: true, status: true, deadline: true },
-              },
-            },
-          },
         },
       }),
       prisma.leaveRequest.findMany({
@@ -75,7 +67,6 @@ export async function GET() {
 
       return {
         ...emp,
-        activeTasksCount: emp.taskAssignments.length,
         bandwidth,
       };
     });

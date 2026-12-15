@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
-import { BrandWorkStatus, TaskPriority } from "@prisma/client";
+import { BrandPriority, BrandWorkStatus } from "@prisma/client";
 
 export async function PATCH(
   req: Request,
@@ -15,6 +15,19 @@ export async function PATCH(
     if (name !== undefined && !name) {
       return jsonError("Brand name cannot be empty.");
     }
+
+    const nextManualStatus =
+      body.manualStatus !== undefined
+        ? body.manualStatus
+          ? (String(body.manualStatus) as BrandWorkStatus)
+          : null
+        : undefined;
+    const nextIsActive =
+      body.isActive !== undefined
+        ? Boolean(body.isActive)
+        : nextManualStatus !== undefined && nextManualStatus !== null
+          ? nextManualStatus !== "INACTIVE"
+          : undefined;
 
     const updated = await prisma.brand.update({
       where: { id },
@@ -32,18 +45,13 @@ export async function PATCH(
               ? String(body.description).trim()
               : null
             : undefined,
-        manualStatus:
-          body.manualStatus !== undefined
-            ? body.manualStatus
-              ? (String(body.manualStatus) as BrandWorkStatus)
-              : null
-            : undefined,
+        manualStatus: nextManualStatus,
         priority:
           body.priority !== undefined
-            ? (String(body.priority) as TaskPriority)
+            ? (String(body.priority) as BrandPriority)
             : undefined,
         podId: body.podId !== undefined ? (body.podId ? String(body.podId) : null) : undefined,
-        isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
+        isActive: nextIsActive,
         contactName:
           body.contactName !== undefined
             ? body.contactName

@@ -14,8 +14,6 @@ import {
   X,
   UserCheck,
   ShieldCheck,
-  CheckSquare,
-  ClipboardCheck,
   HelpCircle,
   Search,
   ChevronLeft,
@@ -28,20 +26,18 @@ import { usePageHeader } from "./PageHeaderContext";
 interface NavItem {
   href: string;
   label: string;
+  employeeLabel?: string;
   icon: typeof LayoutDashboard;
   managerOnly?: boolean;
-  employeeOnly?: boolean;
 }
 
 const SIDEBAR_NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/roster", label: "Roster", icon: CalendarRange },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, managerOnly: true },
+  { href: "/roster", label: "Roster", employeeLabel: "My Schedule", icon: CalendarRange },
   { href: "/conflicts", label: "Needs attention", icon: AlertTriangle, managerOnly: true },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare, employeeOnly: true },
-  { href: "/attendance", label: "Attendance", icon: ClipboardCheck, employeeOnly: true },
   { href: "/leave", label: "Leave and time off", icon: CalendarOff },
   { href: "/team", label: "Team", icon: Users, managerOnly: true },
-  { href: "/brands", label: "Brands", icon: Store },
+  { href: "/brands", label: "Brands", employeeLabel: "My Brands", icon: Store },
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
@@ -76,28 +72,13 @@ const ROUTE_DEFAULTS: Record<
   },
   "/brands": {
     title: "Brands",
-    subtitle: "Check brand priorities, coverage and assigned team members.",
+    subtitle: "Manage brand status, priorities, coverage and handover notes.",
     helpAnchor: "brands",
-  },
-  "/tasks": {
-    title: "Tasks",
-    subtitle: "Track assigned work, status updates and planned vs. actual hours.",
-    helpAnchor: "tasks",
-  },
-  "/attendance": {
-    title: "Attendance",
-    subtitle: "Daily check-ins and monthly attendance counts.",
-    helpAnchor: "attendance",
   },
   "/history": {
     title: "History",
     subtitle: "Review recent schedule changes and undo if needed.",
     helpAnchor: "history",
-  },
-  "/settings": {
-    title: "Settings",
-    subtitle: "Switch between Manager and Employee view or pick a month.",
-    helpAnchor: "settings",
   },
   "/help": {
     title: "Help",
@@ -119,13 +100,6 @@ interface SearchResults {
     name: string;
     websiteUrl: string | null;
     pod: { name: string } | null;
-  }>;
-  tasks: Array<{
-    id: string;
-    title: string;
-    priority: string;
-    status: string;
-    brand: { name: string } | null;
   }>;
 }
 
@@ -248,6 +222,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const isActive =
       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
     const Icon = item.icon;
+    const label =
+      viewMode === "EMPLOYEE" && item.employeeLabel ? item.employeeLabel : item.label;
     const showCountBadge = item.href === "/conflicts" && attentionCount > 0;
 
     return (
@@ -256,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         href={item.href}
         onClick={() => setMobileOpen(false)}
         aria-current={isActive ? "page" : undefined}
-        title={isCompact ? item.label : undefined}
+        title={isCompact ? label : undefined}
         className={`group relative flex items-center gap-3 rounded-full px-4 py-2.5 text-[15px] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
           isActive
             ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-semibold shadow-xs"
@@ -272,7 +248,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             }`}
             aria-hidden="true"
           />
-          {!isCompact && <span className="truncate">{item.label}</span>}
+          {!isCompact && <span className="truncate">{label}</span>}
         </span>
 
         {showCountBadge && !isCompact && (
@@ -296,7 +272,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const renderSidebarGroups = (isCompact: boolean) => {
     const visibleItems = SIDEBAR_NAV_ITEMS.filter((item) => {
       if (item.managerOnly && viewMode !== "MANAGER") return false;
-      if (item.employeeOnly && viewMode !== "EMPLOYEE") return false;
       return true;
     });
 
@@ -333,7 +308,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <div className="flex h-16 items-center justify-between px-4 border-b border-[var(--border-dark)]">
-          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+          <Link
+            href={viewMode === "MANAGER" ? "/" : "/roster"}
+            className="flex items-center gap-2.5 min-w-0"
+          >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-bold text-sm">
               RO
             </div>
@@ -515,10 +493,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </button>
                       </div>
                       {searchResults.employees.length === 0 &&
-                      searchResults.brands.length === 0 &&
-                      searchResults.tasks.length === 0 ? (
+                      searchResults.brands.length === 0 ? (
                         <p className="py-4 text-center text-sm text-[var(--text-muted)]">
-                          Nothing matched. Try a person&apos;s name, brand or task title.
+                          Nothing matched. Try a person&apos;s name or brand name.
                         </p>
                       ) : (
                         <div className="space-y-3 text-sm">
@@ -572,31 +549,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                   </span>
                                   <span className="text-xs text-[var(--text-muted)]">
                                     {b.pod?.name ?? "No pod"}
-                                  </span>
-                                </Link>
-                              ))}
-                            </div>
-                          )}
-                          {searchResults.tasks.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                                Tasks
-                              </p>
-                              {searchResults.tasks.map((t) => (
-                                <Link
-                                  key={t.id}
-                                  href={`/tasks?taskId=${t.id}`}
-                                  onClick={() => {
-                                    setSearchOpen(false);
-                                    setSearchQuery("");
-                                  }}
-                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
-                                >
-                                  <span className="font-medium text-[var(--text-primary)] truncate pr-2">
-                                    {t.title}
-                                  </span>
-                                  <span className="text-xs text-[var(--text-muted)] shrink-0">
-                                    {t.brand?.name ?? t.status.replaceAll("_", " ")}
                                   </span>
                                 </Link>
                               ))}

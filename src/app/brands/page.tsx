@@ -22,7 +22,7 @@ import {
   BRAND_STATUS_HUMAN_LABELS,
   PRIORITY_HUMAN_LABELS,
 } from "@/lib/workforce";
-import type { BrandWorkStatus, TaskPriority } from "@prisma/client";
+import type { BrandPriority, BrandWorkStatus } from "@prisma/client";
 
 interface PodOption {
   id: string;
@@ -82,13 +82,9 @@ interface BrandItem {
   podId: string | null;
   pod: { id: string; name: string } | null;
   isActive: boolean;
-  priority: TaskPriority;
+  priority: BrandPriority;
   manualStatus: BrandWorkStatus | null;
   computedStatus: BrandWorkStatus;
-  ongoingTasksCount: number;
-  pendingTasksCount: number;
-  completedTasksCount: number;
-  urgentTasksCount: number;
   totalWorkloadWeight: number;
   contactName: string | null;
   contactChannel: string | null;
@@ -98,7 +94,7 @@ interface BrandItem {
   brandProcesses: BrandProcessItem[];
 }
 
-const PRIORITY_STYLE: Record<TaskPriority, string> = {
+const PRIORITY_STYLE: Record<BrandPriority, string> = {
   URGENT:
     "bg-[var(--priority-urgent-bg)] text-[var(--priority-urgent-text)] border-[var(--priority-urgent-border)]",
   HIGH:
@@ -117,7 +113,7 @@ const WORK_STATUS_STYLE: Record<BrandWorkStatus, string> = {
   INACTIVE: "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap)]/30",
 };
 
-const PRIORITY_RANK: Record<TaskPriority, number> = {
+const PRIORITY_RANK: Record<BrandPriority, number> = {
   URGENT: 0,
   HIGH: 1,
   MEDIUM: 2,
@@ -125,22 +121,8 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 };
 
 function buildBrandSummaryLine(b: BrandItem): string {
-  const parts: string[] = [];
-  if (b.ongoingTasksCount > 0) parts.push(`${b.ongoingTasksCount} task(s) in progress`);
-  if (b.urgentTasksCount > 0) parts.push(`${b.urgentTasksCount} urgent task(s)`);
-  if (parts.length === 0 && b.pendingTasksCount > 0) {
-    parts.push(`${b.pendingTasksCount} task(s) waiting to start`);
-  }
-  if (parts.length === 0 && b.completedTasksCount > 0) {
-    parts.push(`${b.completedTasksCount} completed task(s)`);
-  }
-  if (parts.length === 0) {
-    if (b.priority === "URGENT" || b.priority === "HIGH") {
-      return `No tasks yet · ${PRIORITY_HUMAN_LABELS[b.priority]} SLA tier`;
-    }
-    return "No tasks added yet";
-  }
-  return parts.join(", ");
+  const activeCount = b.brandProcesses.filter((bp) => bp.isActive).length;
+  return `${activeCount} active process(es) · ${b.totalWorkloadWeight}u load`;
 }
 
 export default function BrandsPage() {
@@ -159,9 +141,7 @@ export default function BrandsPage() {
   const [podFilter, setPodFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
-  const [sortBy, setSortBy] = useState<"active_first" | "priority" | "name">(
-    "active_first"
-  );
+  const [sortBy, setSortBy] = useState<"priority" | "name">("priority");
   const [riskOnly, setRiskOnly] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
 
@@ -271,13 +251,7 @@ export default function BrandsPage() {
     });
 
     return list.sort((a, b) => {
-      if (sortBy === "active_first") {
-        const aHasActive = a.ongoingTasksCount > 0 || a.urgentTasksCount > 0 ? 0 : 1;
-        const bHasActive = b.ongoingTasksCount > 0 || b.urgentTasksCount > 0 ? 0 : 1;
-        if (aHasActive !== bHasActive) return aHasActive - bHasActive;
-        const diff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
-        if (diff !== 0) return diff;
-      } else if (sortBy === "priority") {
+      if (sortBy === "priority") {
         const diff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
         if (diff !== 0) return diff;
       }
@@ -287,7 +261,7 @@ export default function BrandsPage() {
 
   const handlePatchBrand = async (
     brandId: string,
-    payload: { manualStatus?: string | null; priority?: TaskPriority }
+    payload: { manualStatus?: BrandWorkStatus | null; priority?: BrandPriority }
   ) => {
     const res = await fetch(`/api/brands/${brandId}`, {
       method: "PATCH",
@@ -384,7 +358,7 @@ export default function BrandsPage() {
         title="Brands"
         subtitle={
           viewMode === "MANAGER"
-            ? "Account priorities, live work status, backup coverage and one-click assignment."
+            ? "Account priorities, operational status, backup coverage and one-click assignment."
             : "Your assigned brands, active processes and handover notes."
         }
         helpAnchor="brands"
@@ -451,10 +425,11 @@ export default function BrandsPage() {
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: "ALL", label: "All brands" },
-            { id: "ONGOING", label: "Work in progress" },
+            { id: "ONGOING", label: "Ongoing" },
             { id: "NOT_STARTED", label: "Not started" },
             { id: "ON_HOLD", label: "On hold" },
             { id: "COMPLETED", label: "Completed" },
+            { id: "INACTIVE", label: "Inactive" },
           ].map((st) => (
             <button
               key={st.id}
@@ -503,11 +478,10 @@ export default function BrandsPage() {
               aria-label="Sort brands"
               value={sortBy}
               onChange={(e) =>
-                setSortBy(e.target.value as "active_first" | "priority" | "name")
+                setSortBy(e.target.value as "priority" | "name")
               }
               className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
             >
-              <option value="active_first">Sort: Active work first</option>
               <option value="priority">Sort: Priority tier first</option>
               <option value="name">Sort: A to Z</option>
             </select>
@@ -615,7 +589,7 @@ export default function BrandsPage() {
                         </div>
                       </div>
                       <span
-                        title="Account priority tier (separate from live task work status)"
+                        title="Account priority tier (separate from operational status)"
                         className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           PRIORITY_STYLE[brand.priority]
                         }`}
@@ -624,10 +598,10 @@ export default function BrandsPage() {
                       </span>
                     </div>
 
-                    {/* Work Status & 1-Line Task Summary */}
+                    {/* Operational Status & Process Load Summary */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
-                        title="Live work status calculated from brand tasks"
+                        title="Manager-controlled operational status"
                         className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           WORK_STATUS_STYLE[brand.computedStatus]
                         }`}
@@ -801,14 +775,14 @@ export default function BrandsPage() {
               </div>
             </div>
 
-            {/* Priority & Manual Status Controls */}
+            {/* Priority & Manager-Controlled Status */}
             <div className="rounded-2xl bg-[var(--bg-page)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="space-y-0.5 text-zinc-700">
                 <p>
-                  {buildBrandSummaryLine(selectedBrand)} · Total weight: {selectedBrand.totalWorkloadWeight}u
+                  {buildBrandSummaryLine(selectedBrand)}
                 </p>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Account priority sets importance tier; Work status reflects task progress.
+                  Account priority sets importance tier; operational status is controlled directly by the manager.
                 </p>
               </div>
               {viewMode === "MANAGER" && (
@@ -820,7 +794,7 @@ export default function BrandsPage() {
                       value={selectedBrand.priority}
                       onChange={(e) =>
                         void handlePatchBrand(selectedBrand.id, {
-                          priority: e.target.value as TaskPriority,
+                          priority: e.target.value as BrandPriority,
                         })
                       }
                       className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
@@ -832,18 +806,19 @@ export default function BrandsPage() {
                     </select>
                   </label>
                   <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                    Work status
+                    Status
                     <select
-                      aria-label="Brand status override"
-                      value={selectedBrand.manualStatus ?? "AUTO"}
+                      aria-label="Brand operational status"
+                      value={selectedBrand.computedStatus}
                       onChange={(e) =>
                         void handlePatchBrand(selectedBrand.id, {
-                          manualStatus: e.target.value === "AUTO" ? null : e.target.value,
+                          manualStatus: e.target.value as BrandWorkStatus,
                         })
                       }
                       className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
                     >
-                      <option value="AUTO">Auto (from tasks)</option>
+                      <option value="NOT_STARTED">Not started</option>
+                      <option value="ONGOING">Ongoing</option>
                       <option value="ON_HOLD">On hold</option>
                       <option value="COMPLETED">Completed</option>
                       <option value="INACTIVE">Inactive</option>

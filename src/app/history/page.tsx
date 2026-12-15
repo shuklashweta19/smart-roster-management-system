@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { History, Clock, RotateCcw, X } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
@@ -38,14 +39,6 @@ function humanActionLabel(type: string) {
       return "Cover assigned";
     case "TARGETED_REPAIR":
       return "Auto-repaired dates";
-    case "TASK_CREATED":
-      return "Task assigned";
-    case "TASK_UPDATED":
-      return "Task updated";
-    case "MANAGER_FEEDBACK":
-      return "Feedback sent";
-    case "ATTENDANCE_MARKED":
-      return "Attendance updated";
     case "BRAND_CREATED":
       return "Brand added";
     case "BRAND_ALLOCATION":
@@ -133,6 +126,28 @@ export default function HistoryPage() {
     (entry) =>
       viewMode === "MANAGER" && Boolean(entry.beforeSnapshot) && !entry.isUndone
   );
+
+  if (viewMode === "EMPLOYEE") {
+    return (
+      <div className="surface-card p-8 text-center space-y-4">
+        <PageHeaderConfig
+          title="History"
+          subtitle="Change history and undo tools are for Managers."
+          helpAnchor="roster"
+        />
+        <History className="mx-auto h-8 w-8 text-[var(--text-muted)]" aria-hidden="true" />
+        <p className="text-[15px] text-[var(--text-muted)]">
+          Open My Schedule to view your monthly shifts and assigned brands.
+        </p>
+        <Link
+          href="/roster"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)]"
+        >
+          Open My Schedule
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

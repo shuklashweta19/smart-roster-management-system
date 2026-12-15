@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Play,
   RefreshCw,
@@ -376,6 +377,28 @@ export default function ConflictsPage() {
     visibleOtherAtRisk.length +
     visibleRuleWarnings.length +
     visibleInfoNotes.length;
+
+  if (viewMode === "EMPLOYEE") {
+    return (
+      <div className="surface-card p-8 text-center space-y-4">
+        <PageHeaderConfig
+          title="Needs attention"
+          subtitle="Coverage troubleshooting and replacement tools are for Managers."
+          helpAnchor="roster"
+        />
+        <AlertTriangle className="mx-auto h-8 w-8 text-[var(--status-risk)]" aria-hidden="true" />
+        <p className="text-[15px] text-[var(--text-muted)]">
+          Open My Schedule to view your monthly shifts and leave dates.
+        </p>
+        <Link
+          href="/roster"
+          className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-5 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)]"
+        >
+          Open My Schedule
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

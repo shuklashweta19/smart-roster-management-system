@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { X, ArrowRight, ArrowLeft, CheckCircle2, Globe } from "lucide-react";
 import { CALENDAR_TYPE_LABELS } from "@/lib/types";
-import type { TaskPriority } from "@prisma/client";
+import type { BrandPriority } from "@prisma/client";
 
 interface PodOption {
   id: string;
@@ -53,7 +53,7 @@ export function AddBrandWizard({
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [description, setDescription] = useState("");
   const [podId, setPodId] = useState("");
-  const [priority, setPriority] = useState<TaskPriority>("MEDIUM");
+  const [priority, setPriority] = useState<BrandPriority>("MEDIUM");
   const [contactName, setContactName] = useState("");
   const [contactChannel, setContactChannel] = useState("");
 
@@ -253,7 +253,7 @@ export function AddBrandWizard({
                 </label>
                 <select
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                  onChange={(e) => setPriority(e.target.value as BrandPriority)}
                   className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-white"
                 >
                   <option value="URGENT">Urgent</option>

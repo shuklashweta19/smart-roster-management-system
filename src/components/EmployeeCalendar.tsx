@@ -10,9 +10,7 @@ import {
   Plane,
   Star,
   ArrowLeftRight,
-  CheckCircle2,
   XCircle,
-  Clock,
   ShieldCheck,
   AlertTriangle,
 } from "lucide-react";
@@ -21,9 +19,7 @@ import { type RosterCode } from "./RosterStatusPill";
 export interface EmployeeCalendarDayInfo {
   date: string; // YYYY-MM-DD
   rosterStatus: RosterCode | null;
-  attendanceStatus?: string | null;
   brands?: Array<{ brandName: string; processCode: string }>;
-  tasksDue?: Array<{ id: string; title: string; priority: string; status: string }>;
   workloadPoints?: number;
   dailyWorkloadLimit?: number;
   holidayName?: string | null;
@@ -78,38 +74,11 @@ const SCHEDULE_TILE_META: Record<
   },
 };
 
-const ATT_TILE_META: Record<
-  string,
-  { label: string; icon: typeof CheckCircle2; tileClass: string }
-> = {
-  PRESENT: {
-    label: "Present",
-    icon: CheckCircle2,
-    tileClass: "bg-[var(--status-covered-bg)] border-[var(--status-covered-border)] text-[var(--status-covered-text)]",
-  },
-  LATE: {
-    label: "Late",
-    icon: Clock,
-    tileClass: "bg-[var(--status-risk-bg)] border-[var(--status-risk-border)] text-[var(--status-risk-text)]",
-  },
-  HALF_DAY: {
-    label: "Half day",
-    icon: Clock,
-    tileClass: "bg-[var(--priority-normal-bg)] border-[var(--priority-normal-border)] text-[var(--priority-normal-text)]",
-  },
-  ABSENT: {
-    label: "Absent",
-    icon: XCircle,
-    tileClass: "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]",
-  },
-};
-
 export function EmployeeCalendar({
   monthKey,
   onMonthChange,
   days,
   showLeaveSafety = false,
-  mode = "schedule",
   compact = false,
   title = "Monthly calendar",
 }: {
@@ -117,7 +86,6 @@ export function EmployeeCalendar({
   onMonthChange: (nextMonthKey: string) => void;
   days: EmployeeCalendarDayInfo[];
   showLeaveSafety?: boolean;
-  mode?: "schedule" | "attendance";
   compact?: boolean;
   title?: string;
 }) {
@@ -156,22 +124,6 @@ export function EmployeeCalendar({
     return res;
   }, [days]);
 
-  const attCounts = useMemo(() => {
-    let present = 0;
-    let absent = 0;
-    let leave = 0;
-    for (const d of days) {
-      if (d.attendanceStatus === "PRESENT" || d.attendanceStatus === "LATE" || d.attendanceStatus === "HALF_DAY") {
-        present++;
-      } else if (d.attendanceStatus === "ABSENT") {
-        absent++;
-      } else if (d.rosterStatus === "L") {
-        leave++;
-      }
-    }
-    return { present, absent, leave };
-  }, [days]);
-
   const cells: Array<number | null> = [
     ...Array(firstWeekday).fill(null),
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
@@ -180,42 +132,6 @@ export function EmployeeCalendar({
   const renderTileVisual = (iso: string, info?: EmployeeCalendarDayInfo) => {
     const dow = new Date(`${iso}T00:00:00.000Z`).getUTCDay();
     const isWeekend = dow === 0 || dow === 6;
-
-    if (mode === "attendance") {
-      if (info?.attendanceStatus && ATT_TILE_META[info.attendanceStatus]) {
-        const meta = ATT_TILE_META[info.attendanceStatus];
-        return {
-          label: meta.label,
-          Icon: meta.icon,
-          tileClass: meta.tileClass,
-          subLabel: info.brands?.[0]?.brandName ?? "",
-        };
-      }
-      if (info?.rosterStatus === "L") {
-        return {
-          label: "Leave",
-          Icon: Plane,
-          tileClass: SCHEDULE_TILE_META.L.tileClass,
-          subLabel: "Approved",
-        };
-      }
-      if (info?.rosterStatus === "WO") {
-        return {
-          label: "Day off",
-          Icon: Moon,
-          tileClass: SCHEDULE_TILE_META.WO.tileClass,
-          subLabel: "",
-        };
-      }
-      return {
-        label: "Not logged",
-        Icon: Clock,
-        tileClass: isWeekend
-          ? "bg-[var(--accent-soft)] border-[var(--border-subtle)] text-[var(--text-muted)]"
-          : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-muted)]",
-        subLabel: "",
-      };
-    }
 
     if (showLeaveSafety && info?.leaveSafety) {
       const safetyClass =
@@ -323,59 +239,45 @@ export function EmployeeCalendar({
       </div>
 
       {/* Large Filter Chips with Counts (act as both Legend & Filter) */}
-      {mode === "attendance" ? (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] px-4 py-1.5 text-[13px] font-semibold text-[var(--status-covered-text)]">
-            <CheckCircle2 className="h-4 w-4" /> Present {attCounts.present}
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter calendar days by status">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("ALL")}
+          className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all ${
+            statusFilter === "ALL"
+              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-2 border-[var(--bg-dark)]/20"
+              : "bg-[var(--bg-card-solid)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
+          }`}
+        >
+          <span>All</span>
+          <span className="rounded-full bg-[var(--bg-dark)]/10 px-2 py-0.5 text-[12px]">
+            {days.length || daysInMonth}
           </span>
-          <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] px-4 py-1.5 text-[13px] font-semibold text-[var(--status-gap-text)]">
-            <XCircle className="h-4 w-4" /> Absent {attCounts.absent}
-          </span>
-          <span className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-4 py-1.5 text-[13px] font-semibold text-[var(--status-risk-text)]">
-            <Plane className="h-4 w-4" /> Leave {attCounts.leave}
-          </span>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter calendar days by status">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("ALL")}
-            className={`inline-flex min-h-[40px] items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all ${
-              statusFilter === "ALL"
-                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-2 border-[var(--bg-dark)]/20"
-                : "bg-[var(--bg-card-solid)] text-[var(--text-primary)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-            }`}
-          >
-            <span>All</span>
-            <span className="rounded-full bg-[var(--bg-dark)]/10 px-2 py-0.5 text-[12px]">
-              {days.length || daysInMonth}
-            </span>
-          </button>
-          {(Object.keys(SCHEDULE_TILE_META) as RosterCode[]).map((code) => {
-            const meta = SCHEDULE_TILE_META[code];
-            const Icon = meta.icon;
-            const active = statusFilter === code;
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => setStatusFilter(active ? "ALL" : code)}
-                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-all ${
-                  active
-                    ? "ring-2 ring-[var(--bg-dark)] " + meta.tileClass
-                    : meta.tileClass + " opacity-90 hover:opacity-100"
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{meta.shortLabel}</span>
-                <span className="rounded-full bg-white/75 px-2 py-0.5 text-[12px] font-bold">
-                  {counts[code]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+        </button>
+        {(Object.keys(SCHEDULE_TILE_META) as RosterCode[]).map((code) => {
+          const meta = SCHEDULE_TILE_META[code];
+          const Icon = meta.icon;
+          const active = statusFilter === code;
+          return (
+            <button
+              key={code}
+              type="button"
+              onClick={() => setStatusFilter(active ? "ALL" : code)}
+              className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-all ${
+                active
+                  ? "ring-2 ring-[var(--bg-dark)] " + meta.tileClass
+                  : meta.tileClass + " opacity-90 hover:opacity-100"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{meta.shortLabel}</span>
+              <span className="rounded-full bg-white/75 px-2 py-0.5 text-[12px] font-bold">
+                {counts[code]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Split Grid + Click Side Panel */}
       <div className={selectedDate ? "grid gap-5 lg:grid-cols-12 items-start" : ""}>
@@ -554,41 +456,24 @@ export function EmployeeCalendar({
                 )}
               </div>
 
-              <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5 space-y-1">
-                <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                  Attendance &amp; cover
-                </p>
-                <p className="text-[13px] font-medium text-[var(--text-primary)]">
-                  Attendance:{" "}
-                  {selectedDay?.attendanceStatus
-                    ? ATT_TILE_META[selectedDay.attendanceStatus]?.label ??
-                      selectedDay.attendanceStatus
-                    : "Not checked in"}
-                </p>
-                {selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0 && (
-                  <p className="text-[13px] text-[var(--text-muted)]">
-                    Also covering: {selectedDay.coveringPeople.join(", ")}
-                  </p>
-                )}
-                {selectedDay?.leaveReason && (
-                  <p className="text-[13px] text-[var(--status-risk-text)]">
-                    {selectedDay.leaveReason}
-                  </p>
-                )}
-              </div>
-
-              {selectedDay?.tasksDue && selectedDay.tasksDue.length > 0 && (
+              {(selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0) ||
+              selectedDay?.leaveReason ? (
                 <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5 space-y-1">
                   <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                    Tasks due ({selectedDay.tasksDue.length})
+                    Coverage &amp; leave note
                   </p>
-                  {selectedDay.tasksDue.map((t) => (
-                    <p key={t.id} className="text-[13px] text-[var(--text-primary)]">
-                      • {t.title} ({t.status.replaceAll("_", " ")})
+                  {selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0 && (
+                    <p className="text-[13px] text-[var(--text-muted)]">
+                      Also covering: {selectedDay.coveringPeople.join(", ")}
                     </p>
-                  ))}
+                  )}
+                  {selectedDay?.leaveReason && (
+                    <p className="text-[13px] text-[var(--status-risk-text)]">
+                      {selectedDay.leaveReason}
+                    </p>
+                  )}
                 </div>
-              )}
+              ) : null}
 
               {selectedDay?.notes && (
                 <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5">

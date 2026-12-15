@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { computeEmployeeBandwidth } from "@/lib/workforce";
 import { formatDateISO } from "@/lib/validators";
-import { AssignmentType, NotificationType } from "@prisma/client";
+import { AssignmentType } from "@prisma/client";
 
 export async function GET(req: Request) {
   try {
@@ -24,14 +24,6 @@ export async function GET(req: Request) {
                   brand: { select: { id: true, name: true, isActive: true } },
                   process: { select: { id: true, code: true, name: true } },
                 },
-              },
-            },
-          },
-          taskAssignments: {
-            where: { task: { status: { not: "COMPLETED" } } },
-            include: {
-              task: {
-                select: { id: true, title: true, priority: true, status: true, deadline: true },
               },
             },
           },
@@ -93,7 +85,6 @@ export async function GET(req: Request) {
         })),
         assignedBrands: Array.from(assignedBrandsMap.values()),
         assignedProcesses: Array.from(assignedProcessesMap.values()),
-        activeTasks: emp.taskAssignments.map((ta) => ta.task),
         onApprovedLeave: onLeaveSet.has(emp.id),
         ...bw,
       };
@@ -234,17 +225,6 @@ export async function POST(req: Request) {
         include: {
           employee: { select: { id: true, name: true, employeeCode: true } },
           brandProcess: { include: { brand: true, process: true } },
-        },
-      });
-
-      await tx.notification.create({
-        data: {
-          recipientEmployeeId: employeeId,
-          recipientRole: "EMPLOYEE",
-          type: NotificationType.ROSTER_CHANGE,
-          title: `New Brand Assignment: ${bp.brand.name}`,
-          message: `You were assigned as ${assignmentType.toLowerCase()} for ${bp.brand.name} (${bp.process.code}).`,
-          linkUrl: "/brands",
         },
       });
 

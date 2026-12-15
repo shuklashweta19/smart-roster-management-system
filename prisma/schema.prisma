@@ -84,37 +84,11 @@ enum ConflictSeverity {
   INFO
 }
 
-enum TaskPriority {
+enum BrandPriority {
   URGENT
   HIGH
   MEDIUM
   LOW
-}
-
-enum TaskStatus {
-  NOT_STARTED
-  IN_PROGRESS
-  BLOCKED
-  UNDER_REVIEW
-  COMPLETED
-}
-
-enum FeedbackCategory {
-  WORK_QUALITY
-  TIMELINESS
-  COMMUNICATION
-  OWNERSHIP
-  TEAMWORK
-  IMPROVEMENT_REQUIRED
-  APPRECIATION
-  GENERAL
-}
-
-enum AttendanceStatus {
-  PRESENT
-  ABSENT
-  HALF_DAY
-  LATE
 }
 
 enum BrandWorkStatus {
@@ -123,18 +97,6 @@ enum BrandWorkStatus {
   ON_HOLD
   COMPLETED
   INACTIVE
-}
-
-enum NotificationType {
-  TASK_ASSIGNED
-  URGENT_TASK
-  DEADLINE_APPROACHING
-  TASK_OVERDUE
-  TASK_UPDATED
-  MANAGER_FEEDBACK
-  LEAVE_DECISION
-  ROSTER_CHANGE
-  ANNOUNCEMENT
 }
 
 // ------------------------------------------------------------------
@@ -180,12 +142,6 @@ model Employee {
   rosterDayStatuses      RosterDayStatus[]
   rosterBrandAssignments RosterBrandAssignment[]
   conflicts              RosterConflict[]
-  taskAssignments        TaskAssignment[]
-  taskProgressUpdates    TaskProgressUpdate[]
-  taskTimeEntries        TaskTimeEntry[]
-  feedbackReceived       EmployeeFeedback[]
-  attendanceRecords      AttendanceRecord[]
-  notifications          Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -199,7 +155,6 @@ model Process {
   defaultWorkloadWeight Int                    @default(1)
   brandProcesses        BrandProcess[]
   employeeSkills        EmployeeProcessSkill[]
-  tasks                 Task[]
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
 }
@@ -228,8 +183,8 @@ model Brand {
   podId          String?
   pod            Pod?             @relation(fields: [podId], references: [id], onDelete: SetNull)
   isActive       Boolean          @default(true)
-  manualStatus   BrandWorkStatus? // Optional override (e.g. ON_HOLD); otherwise derived from actual brand work
-  priority       TaskPriority     @default(MEDIUM) // URGENT, HIGH, MEDIUM (Normal), LOW
+  manualStatus   BrandWorkStatus? // Manager-controlled brand operational status
+  priority       BrandPriority    @default(MEDIUM) // URGENT, HIGH, MEDIUM (Normal), LOW
 
   // Editable handover notes for cover staff
   contactName    String?
@@ -239,9 +194,7 @@ model Brand {
   notes          String?
 
   brandProcesses BrandProcess[]
-  tasks          Task[]
-  feedbacks      EmployeeFeedback[]
-  createdAt      DateTime           @default(now())
+  createdAt      DateTime         @default(now())
   updatedAt      DateTime           @updatedAt
 }
 
@@ -422,134 +375,4 @@ model ChangeHistory {
   isUndone       Boolean      @default(false)
   undoneAt       DateTime?
   createdAt      DateTime     @default(now())
-}
-
-// ------------------------------------------------------------------
-// Task Management, Duration Tracking, Feedback, Attendance & Notifications
-// ------------------------------------------------------------------
-
-model Task {
-  id                String       @id @default(cuid())
-  title             String
-  description       String?
-  brandId           String?
-  brand             Brand?       @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  processId         String?
-  process           Process?     @relation(fields: [processId], references: [id], onDelete: SetNull)
-  priority          TaskPriority @default(MEDIUM)
-  status            TaskStatus   @default(NOT_STARTED)
-  startDate         DateTime?    @db.Date
-  deadline          DateTime?    @db.Date
-  estimatedMinutes  Int          @default(60)
-  actualMinutes     Int          @default(0)
-  remainingMinutes  Int?
-  startedAt         DateTime?
-  completedAt       DateTime?
-  createdByRole     String       @default("Manager")
-  createdByName     String       @default("Operations Manager")
-  lastUpdatedByName String?
-  lastUpdatedAt     DateTime?
-
-  assignments     TaskAssignment[]
-  progressUpdates TaskProgressUpdate[]
-  timeEntries     TaskTimeEntry[]
-  feedbacks       EmployeeFeedback[]
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([status, priority])
-  @@index([brandId])
-}
-
-model TaskAssignment {
-  id         String   @id @default(cuid())
-  taskId     String
-  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  employeeId String
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  assignedAt DateTime @default(now())
-
-  @@unique([taskId, employeeId])
-  @@index([employeeId])
-}
-
-model TaskProgressUpdate {
-  id               String      @id @default(cuid())
-  taskId           String
-  task             Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  authorEmployeeId String?
-  authorEmployee   Employee?   @relation(fields: [authorEmployeeId], references: [id], onDelete: SetNull)
-  authorRole       String
-  authorName       String
-  previousStatus   TaskStatus?
-  newStatus        TaskStatus
-  note             String?
-  blockerNote      String?
-  remainingMinutes Int?
-  createdAt        DateTime    @default(now())
-}
-
-model TaskTimeEntry {
-  id           String   @id @default(cuid())
-  taskId       String
-  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  employeeId   String
-  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  minutesSpent Int
-  note         String?
-  loggedAt     DateTime @default(now())
-}
-
-model EmployeeFeedback {
-  id           String           @id @default(cuid())
-  employeeId   String
-  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  authorRole   String           @default("Manager")
-  authorName   String           @default("Operations Manager")
-  title        String
-  description  String
-  category     FeedbackCategory @default(WORK_QUALITY)
-  feedbackDate DateTime         @db.Date
-  rating       Int?
-  brandId      String?
-  brand        Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  taskId       String?
-  task         Task?            @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  isPrivate    Boolean          @default(true)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-
-  @@index([employeeId, feedbackDate])
-}
-
-model AttendanceRecord {
-  id           String           @id @default(cuid())
-  employeeId   String
-  employee     Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  date         DateTime         @db.Date
-  status       AttendanceStatus @default(PRESENT)
-  checkInNote  String?
-  markedByRole String           @default("Manager")
-  markedByName String           @default("Operations Manager")
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-
-  @@unique([employeeId, date])
-  @@index([date, status])
-}
-
-model Notification {
-  id                  String           @id @default(cuid())
-  recipientEmployeeId String?
-  recipientEmployee   Employee?        @relation(fields: [recipientEmployeeId], references: [id], onDelete: Cascade)
-  recipientRole       String           @default("EMPLOYEE") // "MANAGER" | "EMPLOYEE"
-  type                NotificationType
-  title               String
-  message             String
-  linkUrl             String?
-  isRead              Boolean          @default(false)
-  createdAt           DateTime         @default(now())
-
-  @@index([recipientRole, recipientEmployeeId, isRead])
 }
