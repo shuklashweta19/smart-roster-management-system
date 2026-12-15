@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import { PillTabs } from "@/components/PillTabs";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import {
@@ -75,9 +76,9 @@ interface SimulationResult {
 
 export default function LeavePage() {
   const { viewMode, selectedEmployeeId, employees } = useViewMode();
-  const [tab, setTab] = useState<
-    "leaves" | "simulator" | "calendar" | "compoffs" | "holidays"
-  >("leaves");
+  const [tab, setTab] = useState<"leaves" | "calendar" | "holidays" | "compoffs">(
+    "leaves"
+  );
   const [leaves, setLeaves] = useState<LeaveItem[]>([]);
   const [compOffs, setCompOffs] = useState<CompOffItem[]>([]);
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
@@ -95,13 +96,8 @@ export default function LeavePage() {
     reason: "",
   });
 
-  // What-If Simulator State
-  const [simForm, setSimForm] = useState({
-    employeeId: "",
-    startDate: "2026-12-20",
-    endDate: "2026-12-21",
-    leaveType: "PLANNED" as "PLANNED" | "SICK" | "EMERGENCY" | "COMP_OFF",
-  });
+  // Read-Only What-If Preview Panel (triggered directly from a Leave Request)
+  const [previewTargetLeave, setPreviewTargetLeave] = useState<LeaveItem | null>(null);
   const [simResult, setSimResult] = useState<SimulationResult | null>(null);
   const [simLoading, setSimLoading] = useState(false);
 
@@ -412,85 +408,40 @@ export default function LeavePage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "leaves"}
-          onClick={() => setTab("leaves")}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-            tab === "leaves"
-              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-          }`}
-        >
-          <CalendarOff className="h-3.5 w-3.5" aria-hidden="true" />
-          Requests ({visibleLeaves.length})
-        </button>
-        {viewMode === "MANAGER" && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "simulator"}
-            onClick={() => {
-              setTab("simulator");
-              if (!simForm.employeeId && employees[0]) {
-                setSimForm((prev) => ({ ...prev, employeeId: employees[0].id }));
-              }
-            }}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-              tab === "simulator"
-                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Preview impact
-          </button>
-        )}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "calendar"}
-          onClick={() => setTab("calendar")}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-            tab === "calendar"
-              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-          }`}
-        >
-          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-          Schedule calendar
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "compoffs"}
-          onClick={() => setTab("compoffs")}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-            tab === "compoffs"
-              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-          }`}
-        >
-          <Award className="h-3.5 w-3.5" aria-hidden="true" />
-          Comp-offs ({visibleCompOffs.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "holidays"}
-          onClick={() => setTab("holidays")}
-          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-            tab === "holidays"
-              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-              : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
-          }`}
-        >
-          <CalendarCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Holidays ({holidays.length})
-        </button>
-      </div>
+      <PillTabs
+        ariaLabel="Leave and time off sections"
+        value={tab}
+        onChange={(next) => setTab(next as typeof tab)}
+        items={[
+          {
+            id: "leaves",
+            label: "Requests",
+            count: visibleLeaves.length,
+            icon: CalendarOff,
+            description: "Review time-off requests and preview impact before approving.",
+          },
+          {
+            id: "calendar",
+            label: "Calendar",
+            icon: CalendarDays,
+            description: "Full month tile view showing shift status and leave-safe dates.",
+          },
+          {
+            id: "holidays",
+            label: "Holidays",
+            count: holidays.length,
+            icon: CalendarCheck,
+            description: "Company public holidays and which brand schedules close on those days.",
+          },
+          {
+            id: "compoffs",
+            label: "Comp-offs",
+            count: visibleCompOffs.length,
+            icon: Award,
+            description: "Earned compensatory days off from extra holiday or off-day work.",
+          },
+        ]}
+      />
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
@@ -547,7 +498,7 @@ export default function LeavePage() {
                             <td className="px-4 py-3 text-xs text-slate-700">
                               {LEAVE_TYPE_LABELS[leave.leaveType]}
                               {leave.compOff && (
-                                <span className="block text-[11px] text-[var(--status-covered)]">
+                                <span className="block text-xs text-[var(--status-covered)]">
                                   Earned {formatDateISO(leave.compOff.earnedDate)}
                                 </span>
                               )}
@@ -567,13 +518,7 @@ export default function LeavePage() {
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setSimForm({
-                                        employeeId: leave.employeeId,
-                                        startDate: formatDateISO(leave.startDate),
-                                        endDate: formatDateISO(leave.endDate),
-                                        leaveType: leave.leaveType,
-                                      });
-                                      setTab("simulator");
+                                      setPreviewTargetLeave(leave);
                                       void runSimulation({
                                         employeeId: leave.employeeId,
                                         startDate: formatDateISO(leave.startDate),
@@ -584,7 +529,7 @@ export default function LeavePage() {
                                     className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-main)] hover:opacity-85"
                                   >
                                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Simulate
+                                    Preview impact
                                   </button>
                                   <button
                                     type="button"
@@ -631,128 +576,115 @@ export default function LeavePage() {
                   </table>
                 )}
               </div>
-            </div>
-          )}
 
-          {/* WHAT-IF SIMULATOR TAB */}
-          {tab === "simulator" && (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-teal-200 bg-teal-50/60 px-4 py-3 text-xs text-teal-900">
-                <strong>Read-Only Preview:</strong> This simulator tests leave impact in memory without modifying your roster or approving any leave request.
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void runSimulation({
-                    ...simForm,
-                    employeeId: simForm.employeeId || employees[0]?.id || "",
-                  });
-                }}
-                className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"
-              >
-                <div>
-                  <label htmlFor="sim-emp" className="block text-xs font-medium text-slate-700">
-                    Employee
-                  </label>
-                  <select
-                    id="sim-emp"
-                    value={simForm.employeeId || employees[0]?.id || ""}
-                    onChange={(e) =>
-                      setSimForm({ ...simForm, employeeId: e.target.value })
-                    }
-                    className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                  >
-                    {employees.map((emp) => (
-                      <option key={emp.id} value={emp.id}>
-                        {emp.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="sim-start" className="block text-xs font-medium text-slate-700">
-                    Start Date
-                  </label>
-                  <input
-                    id="sim-start"
-                    type="date"
-                    required
-                    value={simForm.startDate}
-                    onChange={(e) =>
-                      setSimForm({ ...simForm, startDate: e.target.value })
-                    }
-                    className="mt-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="sim-end" className="block text-xs font-medium text-slate-700">
-                    End Date
-                  </label>
-                  <input
-                    id="sim-end"
-                    type="date"
-                    required
-                    value={simForm.endDate}
-                    onChange={(e) =>
-                      setSimForm({ ...simForm, endDate: e.target.value })
-                    }
-                    className="mt-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={simLoading}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+              {/* Side / Slide-Over Read-Only Preview Panel */}
+              {previewTargetLeave && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Leave impact preview"
+                  className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
                 >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  {simLoading ? "Simulating..." : "Run Simulation"}
-                </button>
-              </form>
-
-              {simResult && (
-                <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      Simulation Result ({simResult.monthKey})
-                    </h2>
-                    <StatusBadge
-                      status={
-                        simResult.impactLevel === "SAFE"
-                          ? "covered"
-                          : simResult.impactLevel === "RISKY"
-                            ? "at_risk"
-                            : "gap"
-                      }
-                      label={simResult.impactLevel}
-                    />
-                  </div>
-                  <p className="text-sm text-slate-700">{simResult.summary}</p>
-
-                  {simResult.newGaps.length > 0 && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 space-y-1.5 text-xs text-red-900">
-                      <p className="font-semibold">New Coverage Gaps Created:</p>
-                      {simResult.newGaps.map((g, idx) => (
-                        <p key={idx}>
-                          <strong>{g.date}:</strong> {g.explanation}
+                  <div className="h-full w-full max-w-lg overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-5">
+                    <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+                      <div>
+                        <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
+                          Preview impact
+                        </h2>
+                        <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                          Read-only check for {previewTargetLeave.employee.name} (
+                          {formatDateISO(previewTargetLeave.startDate)} →{" "}
+                          {formatDateISO(previewTargetLeave.endDate)})
                         </p>
-                      ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTargetLeave(null)}
+                        aria-label="Close impact preview"
+                        className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
                     </div>
-                  )}
 
-                  {simResult.coveredChanges.length > 0 && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3.5 space-y-1.5 text-xs text-amber-900">
-                      <p className="font-semibold">Automatic Cover Reassignments Needed:</p>
-                      <ul className="space-y-1">
-                        {simResult.coveredChanges.map((ch, idx) => (
-                          <li key={idx}>
-                            <strong>{ch.date}:</strong> {ch.brandName} ({ch.processCode}) →{" "}
-                            {ch.coveredBy}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                    {simLoading ? (
+                      <p className="py-8 text-center text-[15px] text-[var(--text-muted)]">
+                        Checking schedule impact...
+                      </p>
+                    ) : simResult ? (
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-between rounded-2xl bg-[var(--accent-soft)] p-4">
+                          <span className="text-[13px] font-semibold text-[var(--text-primary)]">
+                            Result ({simResult.monthKey})
+                          </span>
+                          <StatusBadge
+                            status={
+                              simResult.impactLevel === "SAFE"
+                                ? "covered"
+                                : simResult.impactLevel === "RISKY"
+                                ? "at_risk"
+                                : "gap"
+                            }
+                            label={simResult.impactLevel}
+                          />
+                        </div>
+
+                        <p className="text-[15px] text-[var(--text-primary)]">
+                          {simResult.summary}
+                        </p>
+
+                        {simResult.newGaps.length > 0 && (
+                          <div className="rounded-2xl border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] p-4 space-y-1.5 text-[13px] text-[var(--status-gap-text)]">
+                            <p className="font-semibold">New coverage gaps created:</p>
+                            {simResult.newGaps.map((g, idx) => (
+                              <p key={idx}>
+                                <strong>{g.date}:</strong> {g.explanation}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+
+                        {simResult.coveredChanges.length > 0 && (
+                          <div className="rounded-2xl border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] p-4 space-y-1.5 text-[13px] text-[var(--status-risk-text)]">
+                            <p className="font-semibold">Cover reassignments needed:</p>
+                            <ul className="space-y-1">
+                              {simResult.coveredChanges.map((ch, idx) => (
+                                <li key={idx}>
+                                  <strong>{ch.date}:</strong> {ch.brandName} ({ch.processCode}) →{" "}
+                                  {ch.coveredBy}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {viewMode === "MANAGER" && previewTargetLeave.status === "PENDING" && (
+                          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void updateLeaveStatus(previewTargetLeave.id, "REJECTED");
+                                setPreviewTargetLeave(null);
+                              }}
+                              className="rounded-full border border-[var(--status-gap-border)] px-4 py-2 text-[13px] font-semibold text-[var(--status-gap-text)] hover:bg-[var(--status-gap-bg)]"
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void updateLeaveStatus(previewTargetLeave.id, "APPROVED");
+                                setPreviewTargetLeave(null);
+                              }}
+                              className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                            >
+                              Approve request
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               )}
             </div>

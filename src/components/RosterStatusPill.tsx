@@ -31,7 +31,7 @@ export const ROSTER_STATUS_META: Record<
     dotClass: "bg-[var(--status-covered)]",
   },
   WO: {
-    label: "Week off",
+    label: "Day off",
     description: "Scheduled weekly rest day.",
     Icon: Moon,
     pillClass:
@@ -84,7 +84,7 @@ export function RosterStatusPill({
       <span
         title={fullTooltip}
         aria-label={fullTooltip}
-        className={`relative inline-flex items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.pillClass}`}
+        className={`relative inline-flex items-center justify-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold ${meta.pillClass}`}
       >
         <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span className="sr-only">{meta.label}</span>
@@ -163,14 +163,14 @@ export function RosterKeyPopover({ darkTrigger = false }: { darkTrigger?: boolea
                 <RosterStatusPill code={code} compact />
                 <div>
                   <p className="font-semibold text-[var(--text-primary)]">{m.label}</p>
-                  <p className="text-[11px] text-[var(--text-muted)]">
+                  <p className="text-xs text-[var(--text-muted)]">
                     {m.description}
                   </p>
                 </div>
               </div>
             );
           })}
-          <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
+          <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
             <span className="h-2 w-2 rounded-full bg-[var(--text-primary)] shrink-0" />
             <span>Dark dot marks a manual change saved by a manager.</span>
           </div>

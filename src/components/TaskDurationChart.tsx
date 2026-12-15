@@ -86,7 +86,7 @@ export function TaskDurationChart({
           </div>
           {m.deadlineIso && (
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 m.isOverdue
                   ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border border-[var(--status-gap)]/30"
                   : dark
@@ -131,7 +131,7 @@ export function TaskDurationChart({
 
       {!compact && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+          className={`flex flex-wrap items-center justify-between gap-2 text-xs ${
             dark ? "text-[var(--text-on-dark-muted)]" : "text-[var(--text-muted)]"
           }`}
         >

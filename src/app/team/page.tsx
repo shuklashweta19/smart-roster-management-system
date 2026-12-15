@@ -63,6 +63,7 @@ export default function TeamPage() {
   const [brandFilter, setBrandFilter] = useState("ALL");
   const [availabilityFilter, setAvailabilityFilter] = useState("ALL");
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [openMenuEmpId, setOpenMenuEmpId] = useState<string | null>(null);
   const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "feedback">("overview");
 
@@ -392,7 +393,7 @@ export default function TeamPage() {
         </div>
       )}
 
-      {/* Search, Filter Pills & Grid/List Toggle */}
+      {/* Search, Filter Chips & More Options */}
       <section className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[240px]">
@@ -403,7 +404,7 @@ export default function TeamPage() {
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search name, EMP ID, pod, skill or brand..."
               aria-label="Search team"
-              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-[15px] text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
             />
             {searchInput && (
               <button
@@ -417,62 +418,13 @@ export default function TeamPage() {
             )}
           </div>
 
-          <select
-            aria-label="Filter by pod"
-            value={podFilter}
-            onChange={(e) => setPodFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions((m) => !m)}
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[13px] font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
           >
-            <option value="ALL">All pods</option>
-            {pods.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by brand"
-            value={brandFilter}
-            onChange={(e) => setBrandFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
-          >
-            <option value="ALL">All brands</option>
-            {brandOptions.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-
-          <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1" role="group" aria-label="View layout">
-            <button
-              type="button"
-              onClick={() => setViewLayout("grid")}
-              aria-label="Grid view"
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                viewLayout === "grid"
-                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-              Grid
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewLayout("list")}
-              aria-label="List view"
-              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                viewLayout === "list"
-                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
-              }`}
-            >
-              <List className="h-3.5 w-3.5" aria-hidden="true" />
-              List
-            </button>
-          </div>
+            {showMoreOptions ? "Fewer options" : "More options"}
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -487,19 +439,80 @@ export default function TeamPage() {
               key={pill.id}
               type="button"
               onClick={() => setAvailabilityFilter(pill.id)}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+              className={`min-h-[40px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${
                 availabilityFilter === pill.id
                   ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                  : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                  : "border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
               {pill.label}
             </button>
           ))}
-          <span className="ml-auto text-xs text-[var(--text-muted)]">
+          <span className="ml-auto text-[13px] text-[var(--text-muted)]">
             Showing {visibleEmployees.length} of {employees.length}
           </span>
         </div>
+
+        {showMoreOptions && (
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Filter by pod"
+              value={podFilter}
+              onChange={(e) => setPodFilter(e.target.value)}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+            >
+              <option value="ALL">All pods</option>
+              {pods.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filter by brand"
+              value={brandFilter}
+              onChange={(e) => setBrandFilter(e.target.value)}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+            >
+              <option value="ALL">All brands</option>
+              {brandOptions.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+
+            <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1" role="group" aria-label="View layout">
+              <button
+                type="button"
+                onClick={() => setViewLayout("grid")}
+                aria-label="Grid view"
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
+                  viewLayout === "grid"
+                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewLayout("list")}
+                aria-label="List view"
+                className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold transition-colors ${
+                  viewLayout === "list"
+                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                    : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                }`}
+              >
+                <List className="h-3.5 w-3.5" aria-hidden="true" />
+                List
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Team Directory: Card Grid or List */}
@@ -573,12 +586,12 @@ export default function TeamPage() {
                   >
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-dark)] text-[11px] font-bold text-[var(--accent-primary)]">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
                           {initials}
                         </span>
                         <div>
                           <p className="font-semibold text-[var(--text-main)]">{emp.name}</p>
-                          <p className="text-[11px] text-[var(--text-muted)]">
+                          <p className="text-xs text-[var(--text-muted)]">
                             {emp.roleTitle} · {emp.employeeCode ?? "—"}
                           </p>
                         </div>
@@ -586,7 +599,7 @@ export default function TeamPage() {
                     </td>
                     <td className="px-4 py-3 text-[var(--text-main)]">{emp.pod?.name ?? "No pod"}</td>
                     <td className="px-4 py-3">
-                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
                         {badge.text}
                       </span>
                     </td>
@@ -691,7 +704,7 @@ export default function TeamPage() {
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}
                     >
                       {badge.text}
                     </span>
@@ -756,7 +769,7 @@ export default function TeamPage() {
 
                 {bw && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-xs">
                       <span className="text-[var(--text-muted)]">Availability</span>
                       <span className="font-semibold text-[var(--text-main)]">
                         {bw.availablePercent}% free · {bw.remainingBandwidth}u left
@@ -783,12 +796,12 @@ export default function TeamPage() {
                     <p className="font-semibold text-[var(--text-main)] truncate">
                       {brandCount} brands · {emp.activeTasksCount ?? 0} open tasks
                     </p>
-                    <p className="text-[11px] text-[var(--text-muted)] truncate">
+                    <p className="text-xs text-[var(--text-muted)] truncate">
                       Skills: {emp.skills.map((s) => s.process.code).join(", ") || "None"}
                     </p>
                   </div>
                   {fairnessMap[emp.id] && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-card-solid)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--status-covered)]">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-card-solid)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered)]">
                       <Award className="h-3.5 w-3.5" aria-hidden="true" />
                       {fairnessMap[emp.id].fairnessScore}
                     </span>

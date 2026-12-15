@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   CalendarRange,
@@ -20,10 +20,10 @@ import {
   Settings,
   HelpCircle,
   Search,
-  Bell,
   ChevronLeft,
   ChevronRight,
-  Check,
+  ChevronDown,
+  MoreHorizontal,
 } from "lucide-react";
 import { useViewMode } from "./ViewModeContext";
 import { usePageHeader } from "./PageHeaderContext";
@@ -35,38 +35,21 @@ interface NavItem {
   managerOnly?: boolean;
 }
 
-interface NavGroup {
-  heading: string;
-  items: NavItem[];
-}
+const MAIN_NAV_ITEMS: NavItem[] = [
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/roster", label: "Roster", icon: CalendarRange },
+  { href: "/conflicts", label: "Needs attention", icon: AlertTriangle, managerOnly: true },
+  { href: "/leave", label: "Leave and time off", icon: CalendarOff },
+  { href: "/team", label: "Team", icon: Users, managerOnly: true },
+  { href: "/brands", label: "Brands", icon: Store },
+];
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    heading: "Plan",
-    items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/roster", label: "Roster", icon: CalendarRange },
-      { href: "/conflicts", label: "Needs attention", icon: AlertTriangle, managerOnly: true },
-      { href: "/leave", label: "Leave", icon: CalendarOff },
-    ],
-  },
-  {
-    heading: "People and Work",
-    items: [
-      { href: "/team", label: "Team", icon: Users, managerOnly: true },
-      { href: "/brands", label: "Brands", icon: Store },
-      { href: "/tasks", label: "Tasks", icon: CheckSquare },
-      { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
-    ],
-  },
-  {
-    heading: "Admin",
-    items: [
-      { href: "/history", label: "History", icon: History, managerOnly: true },
-      { href: "/settings", label: "Settings", icon: Settings },
-      { href: "/help", label: "Help", icon: HelpCircle },
-    ],
-  },
+const EXTRA_NAV_ITEMS: NavItem[] = [
+  { href: "/tasks", label: "Tasks", icon: CheckSquare },
+  { href: "/attendance", label: "Attendance", icon: ClipboardCheck },
+  { href: "/history", label: "History", icon: History, managerOnly: true },
+  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
 const ROUTE_DEFAULTS: Record<
@@ -75,22 +58,22 @@ const ROUTE_DEFAULTS: Record<
 > = {
   "/": {
     title: "Dashboard",
-    subtitle: "See who is working today, what needs attention and upcoming tasks.",
+    subtitle: "See today's coverage, items needing attention and recent updates.",
     helpAnchor: "overview",
   },
   "/roster": {
     title: "Roster",
-    subtitle: "Build this month's schedule, check coverage and adjust shifts.",
+    subtitle: "Build this month's schedule, check coverage and edit shifts.",
     helpAnchor: "roster",
   },
   "/conflicts": {
     title: "Needs attention",
-    subtitle: "Days with nobody covering or brands that need one more person.",
+    subtitle: "Open gaps and thin backups you can fix in one click.",
     helpAnchor: "needs-attention",
   },
   "/leave": {
-    title: "Leave",
-    subtitle: "Preview leave impact first and manage time-off requests.",
+    title: "Leave and time off",
+    subtitle: "Preview leave impact, review requests and view holidays.",
     helpAnchor: "leave",
   },
   "/team": {
@@ -100,32 +83,32 @@ const ROUTE_DEFAULTS: Record<
   },
   "/brands": {
     title: "Brands",
-    subtitle: "Check brand priorities, ongoing work, operating rules and backups.",
+    subtitle: "Check brand priorities, coverage and assigned team members.",
     helpAnchor: "brands",
   },
   "/tasks": {
     title: "Tasks",
-    subtitle: "Assign work, track progress and compare planned vs. actual hours.",
+    subtitle: "Track assigned work, status updates and planned vs. actual hours.",
     helpAnchor: "tasks",
   },
   "/attendance": {
     title: "Attendance",
-    subtitle: "Check in daily and review actual attendance separately from your roster.",
+    subtitle: "Daily check-ins and monthly attendance counts.",
     helpAnchor: "attendance",
   },
   "/history": {
     title: "History",
-    subtitle: "See every change made and undo mistakes in one click.",
+    subtitle: "Review recent schedule changes and undo if needed.",
     helpAnchor: "history",
   },
   "/settings": {
     title: "Settings",
-    subtitle: "Choose your view mode, active person and default month.",
+    subtitle: "Switch between Manager and Employee view or pick a month.",
     helpAnchor: "settings",
   },
   "/help": {
-    title: "Help & guide",
-    subtitle: "Simple step-by-step answers, status icons and tips for every page.",
+    title: "Help",
+    subtitle: "Step-by-step guides and plain-word definitions for every page.",
     helpAnchor: "top",
   },
 };
@@ -153,30 +136,18 @@ interface SearchResults {
   }>;
 }
 
-interface NotificationItem {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  linkUrl: string | null;
-  isRead: boolean;
-  createdAt: string;
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [attentionCount, setAttentionCount] = useState(0);
 
   const {
     viewMode,
@@ -184,6 +155,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     selectedEmployeeId,
     setSelectedEmployeeId,
     employees,
+    selectedMonth,
   } = useViewMode();
 
   const { override } = usePageHeader();
@@ -208,7 +180,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       }
       if (e.key === "Escape") {
         setSearchOpen(false);
-        setNotifOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -243,40 +214,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(timer);
   }, [searchQuery, viewMode, selectedEmployeeId]);
 
-  const loadNotifications = async () => {
-    try {
-      const params = new URLSearchParams({
-        role: viewMode === "MANAGER" ? "Manager" : "Employee",
-      });
-      if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
-        params.set("employeeId", selectedEmployeeId);
-      }
-      const res = await fetch(`/api/notifications?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setNotifications(data.notifications ?? []);
-        setUnreadCount(data.unreadCount ?? 0);
-      }
-    } catch {
-      // Silent
-    }
-  };
-
   useEffect(() => {
     let active = true;
     const run = async () => {
       try {
-        const params = new URLSearchParams({
-          role: viewMode === "MANAGER" ? "Manager" : "Employee",
-        });
-        if (viewMode === "EMPLOYEE" && selectedEmployeeId) {
-          params.set("employeeId", selectedEmployeeId);
-        }
-        const res = await fetch(`/api/notifications?${params.toString()}`);
+        const res = await fetch(
+          `/api/overview?month=${encodeURIComponent(selectedMonth)}`
+        );
         if (active && res.ok) {
           const data = await res.json();
-          setNotifications(data.notifications ?? []);
-          setUnreadCount(data.unreadCount ?? 0);
+          const count = Number(data?.monthGapsCount ?? data?.todayGapsCount ?? 0);
+          setAttentionCount(Number.isFinite(count) ? count : 0);
         }
       } catch {
         // Silent
@@ -286,85 +234,114 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [viewMode, selectedEmployeeId, pathname]);
+  }, [selectedMonth, pathname]);
 
-  const markRead = async (n: NotificationItem) => {
-    if (!n.isRead) {
-      await fetch("/api/notifications", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: n.id,
-          role: viewMode === "MANAGER" ? "Manager" : "Employee",
-          employeeId: selectedEmployeeId,
-        }),
-      });
-      void loadNotifications();
-    }
-    setNotifOpen(false);
-    if (n.linkUrl) {
-      router.push(n.linkUrl);
-    }
+  const renderNavLink = (item: NavItem, isCompact: boolean) => {
+    const isActive =
+      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+    const Icon = item.icon;
+    const showCountBadge = item.href === "/conflicts" && attentionCount > 0;
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setMobileOpen(false)}
+        aria-current={isActive ? "page" : undefined}
+        title={isCompact ? item.label : undefined}
+        className={`group relative flex items-center gap-3 rounded-full px-4 py-2.5 text-[15px] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
+          isActive
+            ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-semibold shadow-xs"
+            : "text-[var(--text-on-dark-muted)] font-medium hover:bg-white/10 hover:text-[var(--text-on-dark)]"
+        } ${isCompact ? "justify-center px-2" : "justify-between"}`}
+      >
+        <span className="flex items-center gap-3 min-w-0">
+          <Icon
+            className={`h-[18px] w-[18px] shrink-0 ${
+              isActive
+                ? "text-[var(--accent-primary-text)]"
+                : "text-[var(--text-on-dark-muted)] group-hover:text-[var(--text-on-dark)]"
+            }`}
+            aria-hidden="true"
+          />
+          {!isCompact && <span className="truncate">{item.label}</span>}
+        </span>
+
+        {showCountBadge && !isCompact && (
+          <span
+            className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+              isActive
+                ? "bg-[var(--bg-dark)] text-[var(--text-on-dark)]"
+                : "bg-[var(--status-gap)] text-white"
+            }`}
+          >
+            {attentionCount > 99 ? "99+" : attentionCount}
+          </span>
+        )}
+        {showCountBadge && isCompact && (
+          <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[var(--status-gap)]" />
+        )}
+      </Link>
+    );
   };
 
-  const markAllRead = async () => {
-    await fetch("/api/notifications", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        markAllRead: true,
-        role: viewMode === "MANAGER" ? "Manager" : "Employee",
-        employeeId: selectedEmployeeId,
-      }),
-    });
-    void loadNotifications();
-  };
+  const renderSidebarGroups = (isCompact: boolean) => {
+    const mainItems = MAIN_NAV_ITEMS.filter(
+      (item) => !item.managerOnly || viewMode === "MANAGER"
+    );
+    const extraItems = EXTRA_NAV_ITEMS.filter(
+      (item) => !item.managerOnly || viewMode === "MANAGER"
+    );
+    const extraHasActive = extraItems.some((item) =>
+      pathname.startsWith(item.href)
+    );
 
-  const renderSidebarGroups = (isCompact: boolean) =>
-    NAV_GROUPS.map((group) => {
-      const items = group.items.filter(
-        (item) => !item.managerOnly || viewMode === "MANAGER"
-      );
-      if (items.length === 0) return null;
-      return (
-        <div key={group.heading} className="space-y-1">
+    return (
+      <div className="space-y-4">
+        {/* Group 1: Main */}
+        <div className="space-y-1">
           {!isCompact && (
-            <p className="px-3 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-on-dark-muted)]">
-              {group.heading}
+            <p className="px-4 pt-1 pb-1 text-xs font-semibold uppercase tracking-wider text-[var(--text-on-dark-muted)]">
+              Main
             </p>
           )}
-          {items.map((item) => {
-            const isActive =
-              item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                aria-current={isActive ? "page" : undefined}
-                title={isCompact ? item.label : undefined}
-                className={`group flex items-center gap-3 rounded-full px-4 py-2 text-sm font-medium transition-all ${
-                  isActive
-                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] font-semibold shadow-xs"
-                    : "text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
-                } ${isCompact ? "justify-center px-2" : ""}`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    isActive
-                      ? "text-[var(--accent-primary-text)]"
-                      : "text-[var(--text-on-dark-muted)] group-hover:text-[var(--text-on-dark)]"
-                  }`}
-                  aria-hidden="true"
-                />
-                {!isCompact && <span className="truncate">{item.label}</span>}
-              </Link>
-            );
-          })}
+          {mainItems.map((item) => renderNavLink(item, isCompact))}
         </div>
-      );
-    });
+
+        {/* Group 2: Extras (collapsed "More tools") */}
+        <div className="space-y-1 border-t border-[var(--border-dark)] pt-3">
+          <button
+            type="button"
+            onClick={() => setMoreToolsOpen((o) => !o)}
+            aria-expanded={moreToolsOpen}
+            title={isCompact ? "More tools" : undefined}
+            className={`flex w-full items-center rounded-full px-4 py-2 text-[14px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${
+              extraHasActive && !moreToolsOpen
+                ? "text-[var(--accent-primary)]"
+                : "text-[var(--text-on-dark-muted)] hover:bg-white/10 hover:text-[var(--text-on-dark)]"
+            } ${isCompact ? "justify-center px-2" : "justify-between"}`}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <MoreHorizontal className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              {!isCompact && <span>More tools</span>}
+            </span>
+            {!isCompact &&
+              (moreToolsOpen ? (
+                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ))}
+          </button>
+
+          {moreToolsOpen && (
+            <div className="space-y-1 pt-1">
+              {extraItems.map((item) => renderNavLink(item, isCompact))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const activeInitials =
     viewMode === "MANAGER"
@@ -401,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <p className="text-sm font-semibold text-[var(--text-on-dark)] leading-tight">
                   RosterOps
                 </p>
-                <p className="text-[11px] text-[var(--text-on-dark-muted)] leading-tight">
+                <p className="text-xs text-[var(--text-on-dark-muted)] leading-tight">
                   Team &amp; Schedule
                 </p>
               </div>
@@ -508,29 +485,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5">
-                    <h1 className="text-2xl sm:text-3xl font-light tracking-tight text-[var(--text-on-dark)]">
+                    <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[var(--text-on-dark)] leading-tight">
                       {activeTitle}
                     </h1>
                     <Link
                       href={helpHref}
                       title={`Help guide for ${activeTitle}`}
                       aria-label={`Open help guide for ${activeTitle}`}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-text)] hover:border-transparent transition-colors"
+                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-text)] hover:border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
                     >
                       ?
                     </Link>
                   </div>
-                  <p className="mt-1 text-sm text-[var(--text-on-dark-muted)]">
+                  <p className="mt-1 text-[16px] text-[var(--text-on-dark-muted)] truncate">
                     {activeSubtitle}
                   </p>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                {/* Pill Search */}
-                <div className="relative w-full sm:w-64 md:w-72">
+                {/* Single Small Global Search Field */}
+                <div className="relative w-48 sm:w-56">
                   <Search
-                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-on-dark-muted)]"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-on-dark-muted)]"
                     aria-hidden="true"
                   />
                   <input
@@ -539,11 +516,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => searchResults && setSearchOpen(true)}
-                    placeholder="Search team, brands or tasks..."
+                    placeholder="Search..."
                     aria-label="Global search"
-                    className="w-full rounded-full border border-[var(--border-dark)] bg-white/10 py-2 pl-10 pr-12 text-xs sm:text-sm text-[var(--text-on-dark)] placeholder-[var(--text-on-dark-muted)] focus:border-[var(--accent-primary)] focus:bg-white/15 focus:outline-none"
+                    className="w-full rounded-full border border-[var(--border-dark)] bg-white/10 py-1.5 pl-9 pr-8 text-[13px] text-[var(--text-on-dark)] placeholder-[var(--text-on-dark-muted)] focus:border-[var(--accent-primary)] focus:bg-white/15 focus:outline-none"
                   />
-                  {searchQuery ? (
+                  {searchQuery && (
                     <button
                       type="button"
                       onClick={() => {
@@ -552,14 +529,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         setSearchOpen(false);
                       }}
                       aria-label="Clear search"
-                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--text-on-dark-muted)] hover:bg-white/15 hover:text-[var(--text-on-dark)]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[var(--text-on-dark-muted)] hover:bg-white/15 hover:text-[var(--text-on-dark)]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  ) : (
-                    <span className="pointer-events-none hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 rounded-full border border-[var(--border-dark)] bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[var(--text-on-dark-muted)]">
-                      ⌘K
-                    </span>
                   )}
 
                   {searchOpen && searchResults && searchQuery.trim() && (
@@ -586,7 +559,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <div className="space-y-3 text-sm">
                           {searchResults.employees.length > 0 && (
                             <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                                 Team
                               </p>
                               {searchResults.employees.map((emp) => (
@@ -616,7 +589,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           )}
                           {searchResults.brands.length > 0 && (
                             <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                                 Brands
                               </p>
                               {searchResults.brands.map((b) => (
@@ -641,7 +614,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           )}
                           {searchResults.tasks.length > 0 && (
                             <div>
-                              <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                                 Tasks
                               </p>
                               {searchResults.tasks.map((t) => (
@@ -717,85 +690,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ))}
                   </select>
                 )}
-
-                {/* Notification Bell */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotifOpen((o) => !o);
-                      if (!notifOpen) void loadNotifications();
-                    }}
-                    aria-label="Notifications"
-                    className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-[var(--text-on-dark)] hover:bg-white/20"
-                  >
-                    <Bell className="h-4 w-4" />
-                    {unreadCount > 0 && (
-                      <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold text-[var(--accent-primary-text)]">
-                        {unreadCount > 9 ? "9+" : unreadCount}
-                      </span>
-                    )}
-                  </button>
-
-                  {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-xl text-[var(--text-primary)] z-50">
-                      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-                        <div>
-                          <p className="text-sm font-semibold text-[var(--text-primary)]">
-                            Updates
-                          </p>
-                          <p className="text-xs text-[var(--text-muted)]">
-                            {unreadCount} unread in{" "}
-                            {viewMode === "MANAGER" ? "Manager" : "Employee"} view
-                          </p>
-                        </div>
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => void markAllRead()}
-                            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-primary)] px-3 py-1 text-xs font-semibold text-[var(--accent-primary-text)] hover:bg-[var(--accent-primary-hover)]"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            Mark all read
-                          </button>
-                        )}
-                      </div>
-                      <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border-subtle)]">
-                        {notifications.length === 0 ? (
-                          <p className="px-4 py-6 text-center text-sm text-[var(--text-muted)]">
-                            You&apos;re all caught up.
-                          </p>
-                        ) : (
-                          notifications.map((n) => (
-                            <button
-                              key={n.id}
-                              type="button"
-                              onClick={() => void markRead(n)}
-                              className={`w-full text-left px-4 py-3 hover:bg-[var(--accent-soft)] transition-colors ${
-                                n.isRead ? "opacity-75" : "bg-[var(--accent-soft)]/60"
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <p className="text-xs font-semibold text-[var(--text-primary)]">
-                                  {n.title}
-                                </p>
-                                {!n.isRead && (
-                                  <span className="mt-1 h-2 w-2 rounded-full bg-[var(--accent-primary)] border border-[var(--text-primary)]/20 shrink-0" />
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-2">
-                                {n.message}
-                              </p>
-                              <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                                {new Date(n.createdAt).toLocaleString()}
-                              </p>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
               </div>
             </header>
 

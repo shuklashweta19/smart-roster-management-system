@@ -78,7 +78,7 @@ export function HandoverCard({
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--text-main)] hover:opacity-85"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-main)] hover:opacity-85"
           >
             <Pencil className="h-3 w-3" aria-hidden="true" />
             Edit Notes

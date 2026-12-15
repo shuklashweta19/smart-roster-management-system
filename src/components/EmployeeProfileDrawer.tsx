@@ -11,7 +11,11 @@ import {
   CalendarOff,
   ClipboardCheck,
   Award,
+  User,
+  Briefcase,
+  CheckSquare,
 } from "lucide-react";
+import { PillTabs } from "@/components/PillTabs";
 import type { BandwidthResult } from "@/lib/workforce";
 import type { FeedbackCategory } from "@prisma/client";
 import { DAY_NAMES, WEEKLY_OFF_MODE_LABELS } from "@/lib/types";
@@ -147,12 +151,10 @@ export function EmployeeProfileDrawer({
   const [allocType, setAllocType] = useState<"PRIMARY" | "BACKUP">("PRIMARY");
   const [allocBusy, setAllocBusy] = useState(false);
 
-  const [fbTitle, setFbTitle] = useState("");
   const [fbDesc, setFbDesc] = useState("");
   const [fbType, setFbType] = useState<"APPRECIATION" | "IMPROVEMENT_REQUIRED" | "GENERAL">(
     "APPRECIATION"
   );
-  const [fbDate, setFbDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [fbBusy, setFbBusy] = useState(false);
 
   const loadDrawerDetails = useCallback(async () => {
@@ -261,10 +263,11 @@ export function EmployeeProfileDrawer({
 
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fbTitle.trim() || !fbDesc.trim()) return;
+    if (!fbDesc.trim()) return;
     setFbBusy(true);
     setStatusMsg(null);
     try {
+      const derivedTitle = `${feedbackTypeLabel(fbType)} note`;
       const res = await fetch("/api/feedback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -272,10 +275,10 @@ export function EmployeeProfileDrawer({
           actorRole: "Manager",
           actorName: "Operations Manager",
           employeeId: employee.id,
-          title: fbTitle.trim(),
+          title: derivedTitle,
           description: fbDesc.trim(),
           category: fbType,
-          feedbackDate: fbDate,
+          feedbackDate: new Date().toISOString().slice(0, 10),
         }),
       });
       const json = await res.json();
@@ -286,7 +289,6 @@ export function EmployeeProfileDrawer({
           type: "ok",
           text: `Feedback sent privately to ${employee.name}.`,
         });
-        setFbTitle("");
         setFbDesc("");
         await loadDrawerDetails();
       }
@@ -295,14 +297,7 @@ export function EmployeeProfileDrawer({
     }
   };
 
-  const TABS: Array<{ id: DrawerTab; label: string }> = [
-    { id: "overview", label: "Overview" },
-    { id: "skills", label: "Skills" },
-    { id: "brands", label: "Brands & Processes" },
-    { id: "tasks", label: "Tasks" },
-    { id: "attendance", label: "Attendance" },
-    { id: "feedback", label: `Feedback (${feedbacks.length})` },
-  ];
+  if (!employee) return null;
 
   return (
     <div
@@ -332,7 +327,7 @@ export function EmployeeProfileDrawer({
                   </span>
                 )}
                 {employee.ledPod && (
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-main)]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-main)]">
                     Pod lead · {employee.ledPod.name}
                   </span>
                 )}
@@ -398,23 +393,20 @@ export function EmployeeProfileDrawer({
           </div>
         )}
 
-        {/* Exact 6 Pill Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-2xl bg-[var(--accent-soft)] p-1.5">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                tab === t.id
-                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                  : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        {/* Part 6: Obvious Pill Tabs */}
+        <PillTabs
+          ariaLabel="Employee profile tabs"
+          value={tab}
+          onChange={(next) => setTab(next as DrawerTab)}
+          items={[
+            { id: "overview", label: "Overview", icon: User },
+            { id: "skills", label: "Skills", count: employee.skills.length, icon: Award },
+            { id: "brands", label: "Brands", count: employee.assignments.length, icon: Briefcase },
+            { id: "tasks", label: "Tasks", icon: CheckSquare },
+            { id: "attendance", label: "Attendance", icon: ClipboardCheck },
+            { id: "feedback", label: "Feedback", count: feedbacks.length, icon: MessageSquarePlus },
+          ]}
+        />
 
         {/* 1. OVERVIEW */}
         {tab === "overview" && (
@@ -511,7 +503,7 @@ export function EmployeeProfileDrawer({
                 >
                   <div>
                     <p className="font-bold text-zinc-900">{s.process.name}</p>
-                    <p className="text-[11px] text-zinc-500">{s.process.code}</p>
+                    <p className="text-xs text-zinc-500">{s.process.code}</p>
                   </div>
                   <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--text-main)]">
                     {s.proficiency === "LEAD"
@@ -587,7 +579,7 @@ export function EmployeeProfileDrawer({
                       {a.brandProcess.brand.name} · {a.brandProcess.process.name}
                     </span>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                         a.assignmentType === "PRIMARY"
                           ? "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)]"
                           : "bg-[var(--accent-soft)] text-[var(--text-main)]"
@@ -692,10 +684,10 @@ export function EmployeeProfileDrawer({
             {isManager && (
               <form
                 onSubmit={handleSubmitFeedback}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/70 p-4 space-y-3"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 p-4 space-y-3"
               >
-                <p className="text-xs font-bold text-zinc-900">
-                  Give private feedback (shown on {employee.name}&apos;s dashboard)
+                <p className="text-[13px] font-semibold text-[var(--text-primary)]">
+                  Give feedback (shown in {employee.name}&apos;s Feedback for you card)
                 </p>
 
                 <div className="flex flex-wrap gap-2">
@@ -708,7 +700,7 @@ export function EmployeeProfileDrawer({
                       key={opt.id}
                       type="button"
                       onClick={() => setFbType(opt.id)}
-                      className={`rounded-full px-3.5 py-1 text-xs font-semibold border transition-colors ${
+                      className={`rounded-full px-4 py-1.5 text-[13px] font-semibold border transition-colors ${
                         fbType === opt.id
                           ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-transparent"
                           : "bg-[var(--bg-card-solid)] text-[var(--text-muted)] border-[var(--border-subtle)]"
@@ -719,39 +711,22 @@ export function EmployeeProfileDrawer({
                   ))}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <input
-                    required
-                    value={fbTitle}
-                    onChange={(e) => setFbTitle(e.target.value)}
-                    placeholder="Short headline..."
-                    className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
-                  />
-                  <input
-                    type="date"
-                    aria-label="Feedback date"
-                    value={fbDate}
-                    onChange={(e) => setFbDate(e.target.value)}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
-                  />
-                </div>
-
                 <textarea
                   required
                   rows={2}
                   value={fbDesc}
                   onChange={(e) => setFbDesc(e.target.value)}
-                  placeholder="Write your note..."
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-white px-3 py-2 text-xs"
+                  placeholder="Write your feedback note..."
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-[15px]"
                 />
 
                 <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={fbBusy}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <CheckCircle2 className="h-4 w-4" />
                     {fbBusy ? "Sending..." : "Save feedback"}
                   </button>
                 </div>
@@ -771,12 +746,12 @@ export function EmployeeProfileDrawer({
                   >
                     <div className="flex items-center justify-between">
                       <p className="font-bold text-zinc-900">{fb.title}</p>
-                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-main)]">
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-main)]">
                         {feedbackTypeLabel(fb.category)}
                       </span>
                     </div>
                     <p className="text-zinc-700 leading-relaxed">{fb.description}</p>
-                    <p className="text-[11px] text-zinc-400">
+                    <p className="text-xs text-zinc-400">
                       {fb.authorName} · {fb.feedbackDate.slice(0, 10)}
                     </p>
                   </div>

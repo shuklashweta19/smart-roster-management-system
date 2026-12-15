@@ -406,7 +406,7 @@ export function AddBrandWizard({
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      <label className="block text-xs font-semibold text-zinc-600 mb-1">
                         Primary person
                       </label>
                       <select
@@ -437,7 +437,7 @@ export function AddBrandWizard({
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-zinc-600 mb-1">
+                      <label className="block text-xs font-semibold text-zinc-600 mb-1">
                         Named backup
                       </label>
                       <select

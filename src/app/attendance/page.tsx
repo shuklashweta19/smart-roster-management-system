@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ClipboardCheck, CheckCircle2, AlertCircle, Clock } from "lucide-react";
+import { ClipboardCheck, CheckCircle2, AlertCircle } from "lucide-react";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
@@ -75,6 +75,7 @@ export default function AttendancePage() {
   const [data, setData] = useState<AttendanceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -226,113 +227,105 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {/* 4 Summary Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Simple 3-Number Monthly Summary + Primary Action */}
+      <section className="grid gap-4 sm:grid-cols-4">
+        <div className="surface-card p-5 flex flex-col justify-between gap-3">
+          <div>
+            <p className="text-[12px] font-semibold text-[var(--text-muted)]">
+              {viewMode === "EMPLOYEE" ? "Today's check-in" : "Selected date"}
+            </p>
+            <p className="mt-1 text-[16px] font-semibold text-[var(--text-primary)]">
+              {viewMode === "EMPLOYEE"
+                ? myRow?.attendanceStatus ?? "Not checked in"
+                : date}
+            </p>
+          </div>
+          {viewMode === "EMPLOYEE" && myRow ? (
+            <button
+              type="button"
+              disabled={savingId === myRow.employee.id}
+              onClick={() =>
+                void markAttendance(myRow.employee.id, "PRESENT", "Checked in present")
+              }
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[15px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {savingId === myRow.employee.id ? "Checking in..." : "Check in"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowDetails((d) => !d)}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[15px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+            >
+              <ClipboardCheck className="h-4 w-4" />
+              {showDetails ? "Hide details" : "View details"}
+            </button>
+          )}
+        </div>
+
         <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">Present (this month)</p>
-          <p className="mt-2 text-3xl font-light text-[var(--status-covered)]">{summary?.present ?? 0}</p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Late: {summary?.late ?? 0} · Half day: {summary?.halfDay ?? 0}
+          <p className="text-[12px] font-semibold text-[var(--text-muted)]">
+            Present (this month)
+          </p>
+          <p className="mt-2 text-3xl font-bold text-[var(--status-covered)]">
+            {summary?.present ?? 0}
+          </p>
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            Recorded check-ins
           </p>
         </div>
+
         <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            Not checked in ({date})
+          <p className="text-[12px] font-semibold text-[var(--text-muted)]">
+            Absent (this month)
           </p>
-          <p className="mt-2 text-3xl font-light text-[var(--status-risk)]">
-            {summary?.unmarkedOnDay ?? 0}
+          <p className="mt-2 text-3xl font-bold text-[var(--status-gap)]">
+            {summary?.absent ?? 0}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Absent this month: {summary?.absent ?? 0}
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            Not checked in today: {summary?.unmarkedOnDay ?? 0}
           </p>
         </div>
+
         <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            Planned to work ({date})
+          <p className="text-[12px] font-semibold text-[var(--text-muted)]">
+            Leave ({date})
           </p>
-          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">
-            {summary?.scheduledWorkingOnDay ?? 0}
+          <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">
+            {summary?.onApprovedLeaveOnDay ?? 0}
           </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">From generated schedule</p>
-        </div>
-        <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            Away / Rest ({date})
-          </p>
-          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">
-            {(summary?.onApprovedLeaveOnDay ?? 0) +
-              (summary?.weeklyOffOnDay ?? 0) +
-              (summary?.holidayOnDay ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            {summary?.onApprovedLeaveOnDay ?? 0} leave · {summary?.weeklyOffOnDay ?? 0} rest
+          <p className="mt-1 text-[13px] text-[var(--text-muted)]">
+            Approved leave on date
           </p>
         </div>
       </section>
 
-      {/* Employee View: Check-in + Monthly Attendance Calendar */}
-      {viewMode === "EMPLOYEE" && myRow && (
-        <section className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-6 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="text-base font-bold text-zinc-900">
-                  Your check-in on {date}
-                </h2>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
-                  <span>Shift plan:</span>
-                  {myRow.rosterStatus ? (
-                    <RosterStatusPill code={myRow.rosterStatus as RosterCode} />
-                  ) : (
-                    <span>Not scheduled</span>
-                  )}
-                  <span>· Actual:</span>
-                  <strong>{myRow.attendanceStatus ?? "Not checked in"}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              <button
-                type="button"
-                disabled={savingId === myRow.employee.id}
-                onClick={() =>
-                  void markAttendance(myRow.employee.id, "PRESENT", "Checked in present")
-                }
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Check in present
-              </button>
-              <button
-                type="button"
-                disabled={savingId === myRow.employee.id}
-                onClick={() =>
-                  void markAttendance(myRow.employee.id, "LATE", "Checked in late")
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-[var(--bg-page)]"
-              >
-                <Clock className="h-3.5 w-3.5 text-amber-600" />
-                Mark late
-              </button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6">
-            <EmployeeCalendar
-              monthKey={monthKey}
-              onMonthChange={(nextM) => setDate(`${nextM}-01`)}
-              days={employeeCalDays}
-              mode="attendance"
-              compact
-              title="Monthly attendance calendar"
-            />
-          </div>
-        </section>
+      {viewMode === "EMPLOYEE" && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowDetails((d) => !d)}
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+          >
+            {showDetails ? "Hide calendar details" : "View details"}
+          </button>
+        </div>
       )}
 
-      {/* Manager View: Daily Register Table */}
-      {viewMode === "MANAGER" && (
+      {/* Employee View: Monthly Attendance Calendar behind View details */}
+      {viewMode === "EMPLOYEE" && showDetails && myRow && (
+        <EmployeeCalendar
+          monthKey={monthKey}
+          onMonthChange={(nextM) => setDate(`${nextM}-01`)}
+          days={employeeCalDays}
+          mode="attendance"
+          title="Monthly attendance calendar"
+        />
+      )}
+
+      {/* Manager View: Daily Register Table behind View details */}
+      {viewMode === "MANAGER" && showDetails && (
         <section className="rounded-2xl border border-[var(--border-subtle)] bg-white overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-4">
             <div className="flex items-center gap-2">
@@ -375,7 +368,7 @@ export default function AttendancePage() {
                         <td className="px-4 py-3 font-bold text-zinc-900">
                           {row.employee.name}
                           {row.employee.employeeCode && (
-                            <span className="ml-1.5 text-[11px] font-normal text-zinc-400">
+                            <span className="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
                               {row.employee.employeeCode}
                             </span>
                           )}
@@ -395,7 +388,7 @@ export default function AttendancePage() {
                         <td className="px-4 py-3">
                           {row.attendanceStatus ? (
                             <span
-                              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                 ATT_STYLE[row.attendanceStatus]
                               }`}
                             >
@@ -424,7 +417,7 @@ export default function AttendancePage() {
                                   type="button"
                                   disabled={savingId === row.employee.id}
                                   onClick={() => void markAttendance(row.employee.id, st)}
-                                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border transition-colors ${
+                                  className={`rounded-full px-2.5 py-1 text-xs font-semibold border transition-colors ${
                                     row.attendanceStatus === st
                                       ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-transparent"
                                       : "bg-[var(--bg-card-solid)] text-[var(--text-muted)] border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"

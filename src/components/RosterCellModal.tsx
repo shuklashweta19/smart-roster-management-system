@@ -146,11 +146,11 @@ export function RosterCellModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="cell-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
     >
       <form
         onSubmit={handleSave}
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-xl space-y-4"
+        className="h-full w-full max-w-lg overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-5"
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
@@ -291,7 +291,7 @@ export function RosterCellModal({
                         <span className="font-medium text-[var(--text-main)]">
                           {bp.brandName}
                         </span>
-                        <span className="font-mono text-[11px] text-[var(--status-covered)]">
+                        <span className="font-mono text-xs text-[var(--status-covered)]">
                           {bp.processCode}
                         </span>
                       </span>

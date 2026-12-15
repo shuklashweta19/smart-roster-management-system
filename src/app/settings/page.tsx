@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ShieldCheck, UserCheck, CalendarRange, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, UserCheck, CalendarRange } from "lucide-react";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 
@@ -28,9 +28,9 @@ export default function SettingsPage() {
 
       <section className="surface-card p-6 space-y-5">
         <div>
-          <h2 className="text-base font-medium text-[var(--text-main)]">Workspace view</h2>
-          <p className="mt-1 text-xs text-[var(--text-muted)]">
-            Try both roles at any time to preview how managers and specialists experience the workspace.
+          <h2 className="type-section-heading">Workspace view</h2>
+          <p className="type-helper mt-1">
+            Switch between Manager and Employee view or choose your active person and schedule month.
           </p>
         </div>
 
@@ -44,11 +44,11 @@ export default function SettingsPage() {
                 : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] hover:bg-[var(--accent-soft)]/60"
             }`}
           >
-            <ShieldCheck className="h-5 w-5 text-[var(--text-main)] mt-0.5 shrink-0" />
+            <ShieldCheck className="h-5 w-5 text-[var(--text-primary)] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-semibold text-[var(--text-main)]">Manager view</p>
-              <p className="mt-0.5 text-xs opacity-85">
-                Build schedules, manage pods &amp; brands, review gaps, assign tasks and send private feedback.
+              <p className="text-[15px] font-semibold">Manager view</p>
+              <p className="mt-0.5 text-[13px] opacity-85">
+                Build schedules, fix coverage gaps, manage team &amp; brands and review leave.
               </p>
             </div>
           </button>
@@ -62,11 +62,11 @@ export default function SettingsPage() {
                 : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] hover:bg-[var(--accent-soft)]/60"
             }`}
           >
-            <UserCheck className="h-5 w-5 text-[var(--text-main)] mt-0.5 shrink-0" />
+            <UserCheck className="h-5 w-5 text-[var(--text-primary)] mt-0.5 shrink-0" />
             <div>
-              <p className="text-sm font-semibold text-[var(--text-main)]">Employee view</p>
-              <p className="mt-0.5 text-xs opacity-85">
-                Check in daily, start assigned tasks, view your schedule calendar and read feedback.
+              <p className="text-[15px] font-semibold">Employee view</p>
+              <p className="mt-0.5 text-[13px] opacity-85">
+                Check in daily, update tasks, view your calendar and read feedback.
               </p>
             </div>
           </button>
@@ -76,7 +76,7 @@ export default function SettingsPage() {
           <div>
             <label
               htmlFor="settings-emp"
-              className="block text-xs font-semibold text-zinc-700 mb-1.5"
+              className="block text-[13px] font-semibold text-[var(--text-primary)] mb-1.5"
             >
               Acting person (in Employee view)
             </label>
@@ -84,7 +84,7 @@ export default function SettingsPage() {
               id="settings-emp"
               value={selectedEmployeeId}
               onChange={(e) => setSelectedEmployeeId(e.target.value)}
-              className="w-full rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-sm text-zinc-900"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[15px] text-[var(--text-primary)]"
             >
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -94,7 +94,7 @@ export default function SettingsPage() {
               ))}
             </select>
             {selectedEmployee && (
-              <p className="mt-1 text-[11px] text-zinc-500">
+              <p className="mt-1 text-[12px] text-[var(--text-muted)]">
                 Active: {selectedEmployee.name} · {selectedEmployee.roleTitle}
               </p>
             )}
@@ -103,12 +103,12 @@ export default function SettingsPage() {
           <div>
             <label
               htmlFor="settings-month"
-              className="block text-xs font-semibold text-zinc-700 mb-1.5"
+              className="block text-[13px] font-semibold text-[var(--text-primary)] mb-1.5"
             >
               Default schedule month
             </label>
             <div className="flex items-center gap-2">
-              <CalendarRange className="h-4 w-4 text-zinc-400" />
+              <CalendarRange className="h-4 w-4 text-[var(--text-muted)]" />
               <input
                 id="settings-month"
                 type="month"
@@ -116,23 +116,11 @@ export default function SettingsPage() {
                 onChange={(e) => {
                   if (e.target.value) setSelectedMonth(e.target.value);
                 }}
-                className="w-full rounded-full border border-[var(--border-subtle)] bg-white px-4 py-2 text-sm text-zinc-900"
+                className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[15px] text-[var(--text-primary)]"
               />
             </div>
           </div>
         </div>
-      </section>
-
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6">
-        <div className="flex items-center gap-2 text-sm font-bold text-zinc-900">
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          <span>Built-in protections</span>
-        </div>
-        <ul className="mt-3 space-y-2 text-xs text-zinc-600 list-disc pl-5">
-          <li>Approved leave, process training, daily workload limits and weekly rest rules are never silently skipped.</li>
-          <li>Daily check-ins and attendance stay completely separate from the planned schedule.</li>
-          <li>Private manager feedback is only visible to managers and the person it was written for.</li>
-        </ul>
       </section>
     </div>
   );

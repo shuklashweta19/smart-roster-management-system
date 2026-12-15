@@ -129,6 +129,11 @@ export default function HistoryPage() {
     }
   };
 
+  const latestReversible = entries.find(
+    (entry) =>
+      viewMode === "MANAGER" && Boolean(entry.beforeSnapshot) && !entry.isUndone
+  );
+
   return (
     <div className="space-y-6">
       <PageHeaderConfig
@@ -136,20 +141,31 @@ export default function HistoryPage() {
         subtitle="See who changed what, when and why — with safe one-click undo."
         helpAnchor="history"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {latestReversible && (
+              <button
+                type="button"
+                disabled={undoingId === latestReversible.id}
+                onClick={() => handleUndo(latestReversible.id)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                {undoingId === latestReversible.id ? "Undoing..." : "Undo last change"}
+              </button>
+            )}
             <input
               id="history-month"
               type="month"
               aria-label="Filter month"
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
-              className="rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white"
+              className="rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-[13px] font-semibold text-white"
             />
             {monthFilter && (
               <button
                 type="button"
                 onClick={() => setMonthFilter("")}
-                className="rounded-full bg-white/15 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25"
+                className="rounded-full bg-white/15 px-3 py-2 text-[13px] font-semibold text-white hover:bg-white/25"
               >
                 Show all
               </button>

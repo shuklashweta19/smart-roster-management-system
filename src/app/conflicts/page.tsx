@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Play, RefreshCw, AlertTriangle, UserCheck, CheckCircle2 } from "lucide-react";
+import { Play, RefreshCw, AlertTriangle, UserCheck, CheckCircle2, AlertCircle, Info, Layers } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import { PillTabs } from "@/components/PillTabs";
 import { HandoverCard, HandoverBrandData } from "@/components/HandoverCard";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
@@ -323,53 +324,45 @@ export default function ConflictsPage() {
         </div>
       )}
 
-      {/* 3 KPI Summary Cards */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            Nobody covering / urgent gaps
-          </p>
-          <p className="mt-2 text-3xl font-light text-[var(--status-gap)]">{gapCount}</p>
-        </div>
-        <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            At risk (no named backup)
-          </p>
-          <p className="mt-2 text-3xl font-light text-[var(--status-risk)]">{riskCount}</p>
-        </div>
-        <div className="surface-card p-5">
-          <p className="text-xs font-semibold text-[var(--text-muted)]">
-            Soft preference notes
-          </p>
-          <p className="mt-2 text-3xl font-light text-[var(--text-main)]">{infoCount}</p>
-        </div>
-      </section>
-
-      {/* Active Filter Pill Tabs */}
-      <div className="surface-card p-2.5 flex flex-wrap items-center gap-2">
-        {[
-          { id: "ALL" as const, label: `All (${scopedConflicts.length})` },
-          { id: "GAP" as const, label: `Urgent (${gapCount})` },
-          { id: "AT_RISK" as const, label: `At risk (${riskCount})` },
-          { id: "INFO" as const, label: `Notes (${infoCount})` },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => {
-              setSeverityFilter(t.id);
-              setSelectedIdx(0);
-            }}
-            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors ${
-              severityFilter === t.id
-                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Part 6: Large Obvious Pill Tabs directly under page title */}
+      <PillTabs
+        ariaLabel="Filter issues needing attention"
+        value={severityFilter}
+        onChange={(next) => {
+          setSeverityFilter(next as typeof severityFilter);
+          setSelectedIdx(0);
+        }}
+        items={[
+          {
+            id: "ALL",
+            label: "All",
+            count: scopedConflicts.length,
+            icon: Layers,
+            description: "All open coverage gaps, single-person risks and preference notes for this month.",
+          },
+          {
+            id: "GAP",
+            label: "Urgent gaps",
+            count: gapCount,
+            icon: AlertCircle,
+            description: "Days with nobody covering or rules broken — fix these first with Suggested cover.",
+          },
+          {
+            id: "AT_RISK",
+            label: "At risk",
+            count: riskCount,
+            icon: AlertTriangle,
+            description: "Shifts covered by a single person without a named backup.",
+          },
+          {
+            id: "INFO",
+            label: "Notes",
+            count: infoCount,
+            icon: Info,
+            description: "Soft preference reminders where coverage took priority.",
+          },
+        ]}
+      />
 
       {/* Split Layout: Left Dark Issue List + Right Slate-Blue Detail Panel */}
       {loading ? (
@@ -478,7 +471,7 @@ export default function ConflictsPage() {
                 {activeItem.brandProcessId || activeItem.brandProcess?.id ? (
                   <div className="space-y-3">
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-on-slate)]">
-                      Best people to cover this shift
+                      Suggested cover
                     </h3>
                     {loadingCover ? (
                       <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs text-[var(--text-muted)]">
@@ -501,11 +494,11 @@ export default function ConflictsPage() {
                             >
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-[var(--text-main)] text-sm">
+                                  <span className="font-semibold text-[var(--text-main)] text-[15px]">
                                     {s.employeeName}
                                   </span>
                                   {freeUnder70 && (
-                                    <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--status-covered-text)]">
+                                    <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered-text)]">
                                       Free to assign
                                     </span>
                                   )}
@@ -514,7 +507,7 @@ export default function ConflictsPage() {
                                     {s.dailyWorkloadLimit} load
                                   </span>
                                 </div>
-                                <p className="text-[var(--text-muted)]">{s.reasons.join(" · ")}</p>
+                                <p className="text-[13px] text-[var(--text-muted)]">{s.reasons.join(" · ")}</p>
                               </div>
 
                               {viewMode === "MANAGER" && (
@@ -522,10 +515,10 @@ export default function ConflictsPage() {
                                   type="button"
                                   disabled={applyingId === s.employeeId}
                                   onClick={() => void applyCover(s.employeeId)}
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-1.5 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
                                 >
-                                  <UserCheck className="h-3.5 w-3.5" />
-                                  {applyingId === s.employeeId ? "Assigning..." : "Assign cover"}
+                                  <UserCheck className="h-4 w-4" />
+                                  {applyingId === s.employeeId ? "Applying..." : "Apply cover"}
                                 </button>
                               )}
                             </div>

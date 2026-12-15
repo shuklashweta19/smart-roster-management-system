@@ -76,6 +76,14 @@
   --radius-card: 20px;
   --radius-pill: 9999px;
   --space-unit: 8px;
+
+  /* Part 5 Typography Scale (no text below 12px) */
+  --font-page-title: 32px;
+  --font-subtitle: 16px;
+  --font-section-heading: 20px;
+  --font-body: 15px;
+  --font-helper: 13px;
+  --font-label: 12px;
 }
 
 @theme inline {
@@ -93,8 +101,34 @@ body {
   );
   background-attachment: fixed;
   color: var(--text-primary);
+  font-size: var(--font-body);
   font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI",
     Roboto, sans-serif;
+}
+
+.type-section-heading {
+  font-size: var(--font-section-heading);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.type-body {
+  font-size: var(--font-body);
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.type-helper {
+  font-size: var(--font-helper);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.type-label {
+  font-size: var(--font-label);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .surface-card {

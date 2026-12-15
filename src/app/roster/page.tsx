@@ -17,6 +17,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import { PillTabs } from "@/components/PillTabs";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { EmployeeCalendar } from "@/components/EmployeeCalendar";
@@ -117,6 +118,7 @@ export default function RosterPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflictsOnly, setConflictsOnly] = useState(false);
   const [showConflictsPanel, setShowConflictsPanel] = useState(false);
   const [empCalMode, setEmpCalMode] = useState<"calendar" | "cards">("calendar");
   const [horizon, setHorizon] = useState<"month" | "week" | "day">("month");
@@ -359,6 +361,26 @@ export default function RosterPage() {
     [data?.employees]
   );
 
+  const empConflictIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of data?.roster?.conflicts ?? []) {
+      if (c.employeeId && (c.severity === "GAP" || c.severity === "AT_RISK")) {
+        ids.add(c.employeeId);
+      }
+    }
+    return ids;
+  }, [data?.roster?.conflicts]);
+
+  const bpConflictIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of data?.roster?.conflicts ?? []) {
+      if (c.brandProcessId && (c.severity === "GAP" || c.severity === "AT_RISK")) {
+        ids.add(c.brandProcessId);
+      }
+    }
+    return ids;
+  }, [data?.roster?.conflicts]);
+
   // Filtered employee list for Company / Pod / Employee views
   const filteredEmployees = useMemo(() => {
     const all = data?.employees ?? [];
@@ -369,6 +391,7 @@ export default function RosterPage() {
       return all.filter((e) => e.id === employeeFilter);
     }
     return all.filter((e) => {
+      if (conflictsOnly && !empConflictIds.has(e.id)) return false;
       if (podFilter !== "ALL" && e.podId !== podFilter) return false;
       if (employeeFilter !== "ALL" && e.id !== employeeFilter) return false;
       if (brandFilter !== "ALL") {
@@ -395,17 +418,27 @@ export default function RosterPage() {
     podFilter,
     brandFilter,
     processFilter,
+    conflictsOnly,
+    empConflictIds,
   ]);
 
   // Filtered brand-processes for Brand / Process / Pod views
   const filteredBrandProcesses = useMemo(() => {
     return schedulerBrandProcesses.filter((bp) => {
+      if (conflictsOnly && !bpConflictIds.has(bp.id)) return false;
       if (podFilter !== "ALL" && bp.brandPodId !== podFilter) return false;
       if (brandFilter !== "ALL" && bp.brandId !== brandFilter) return false;
       if (processFilter !== "ALL" && bp.processId !== processFilter) return false;
       return true;
     });
-  }, [schedulerBrandProcesses, podFilter, brandFilter, processFilter]);
+  }, [
+    schedulerBrandProcesses,
+    podFilter,
+    brandFilter,
+    processFilter,
+    conflictsOnly,
+    bpConflictIds,
+  ]);
 
   const dates = useMemo(() => data?.dates ?? [], [data?.dates]);
   const visibleDates = useMemo(() => {
@@ -450,9 +483,8 @@ export default function RosterPage() {
                 setMonthKey(e.target.value);
                 setHorizonIndex(0);
               }}
-              className="rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white"
+              className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white"
             />
-            <RosterKeyPopover darkTrigger />
 
             {viewMode === "MANAGER" && (
               <>
@@ -465,39 +497,16 @@ export default function RosterPage() {
                       ? "Reopen as a draft before rebuilding"
                       : "Build this month's schedule"
                   }
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-45"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-45"
                 >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  {data?.exists ? "Rebuild draft schedule" : "Build this month's schedule"}
+                  <Play className="h-4 w-4" aria-hidden="true" />
+                  {data?.exists ? "Rebuild draft" : "Build this month's schedule"}
                 </button>
-
-                {data?.exists &&
-                  (isPublished ? (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleStatusToggle("DRAFT")}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
-                    >
-                      <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
-                      Reopen draft
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleStatusToggle("PUBLISHED")}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-3.5 py-2 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/30"
-                    >
-                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                      Publish schedule
-                    </button>
-                  ))}
 
                 <button
                   type="button"
                   onClick={() => setShowMoreOptions((o) => !o)}
-                  className="rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                  className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white hover:bg-white/20"
                 >
                   {showMoreOptions ? "Hide options" : "More options"}
                 </button>
@@ -508,163 +517,182 @@ export default function RosterPage() {
       />
 
       {successNotice && (
-        <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-[var(--status-covered-bg)] px-4 py-3 text-sm font-medium text-[var(--status-covered-text)]">
+        <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-[var(--status-covered-bg)] px-4 py-3 text-[15px] font-medium text-[var(--status-covered-text)]">
           <span>{successNotice}</span>
           <button
             type="button"
             onClick={() => setSuccessNotice(null)}
-            className="text-xs font-semibold underline"
+            className="text-[13px] font-semibold underline"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      {/* Status & Horizon Bar */}
-      <div className="surface-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {data?.exists && (
-            <StatusBadge
-              status={isPublished ? "covered" : "at_risk"}
-              label={isPublished ? "Published (Locked)" : "Draft"}
-            />
-          )}
-          {viewMode === "MANAGER" && data?.exists && showMoreOptions && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleRevalidate}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Check rules again
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Month / Week / Day Toggle */}
-          {data?.exists && effectiveViewTab !== "employee" && (
-            <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1">
-              {(["month", "week", "day"] as const).map((h) => (
-                <button
-                  key={h}
-                  type="button"
-                  onClick={() => {
-                    setHorizon(h);
-                    setHorizonIndex(0);
-                  }}
-                  className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition-colors ${
-                    horizon === h
-                      ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                      : "text-[var(--text-muted)] hover:text-[var(--text-main)]"
-                  }`}
-                >
-                  {h}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {horizon !== "month" && dates.length > 0 && effectiveViewTab !== "employee" && (
-            <div className="inline-flex items-center gap-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setHorizonIndex((i) => Math.max(0, i - 1))}
-                className="rounded-full border border-[var(--border-subtle)] px-2.5 py-1 font-medium hover:bg-[var(--bg-page)]"
-              >
-                Prev
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  setHorizonIndex((i) =>
-                    horizon === "week"
-                      ? Math.min(Math.floor((dates.length - 1) / 7), i + 1)
-                      : Math.min(dates.length - 1, i + 1)
-                  )
-                }
-                className="rounded-full border border-[var(--border-subtle)] px-2.5 py-1 font-medium hover:bg-[var(--bg-page)]"
-              >
-                Next
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {isPublished && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-          <span className="flex items-center gap-2">
-            <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              <strong>Published Roster:</strong> Modifications and automatic repairs are locked to protect the finalized schedule.
-              {viewMode === "MANAGER" && " Click Reopen as Draft if edits are required."}
-            </span>
-          </span>
-        </div>
-      )}
-
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => setError(null)}
-            aria-label="Dismiss error"
-            className="rounded p-1 hover:bg-red-100"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* 5 Views Switcher (Pill Tabs) */}
+      {/* Part 6: Obvious Large Pill View Switcher directly under header */}
       {viewMode === "MANAGER" && (
-        <div className="flex flex-wrap gap-2" role="tablist">
-          {[
-            { id: "company" as const, label: "Everyone", icon: Building2 },
-            { id: "pod" as const, label: "By pod", icon: Shield },
-            { id: "brand" as const, label: "By brand", icon: Store },
-            { id: "process" as const, label: "By process", icon: Layers },
-            { id: "employee" as const, label: "One person", icon: User },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = effectiveViewTab === item.id;
-            return (
+        <PillTabs
+          ariaLabel="Roster views"
+          value={effectiveViewTab}
+          onChange={(next) => setViewTab(next as RosterViewTab)}
+          items={[
+            {
+              id: "company",
+              label: "Company",
+              icon: Building2,
+              description: "Everyone across all pods and brands for the selected month.",
+            },
+            {
+              id: "pod",
+              label: "Pod",
+              icon: Shield,
+              description: "View staffing grouped or filtered by pod.",
+            },
+            {
+              id: "brand",
+              label: "Brand",
+              icon: Store,
+              description: "Daily brand coverage counts — tap any cell to inspect who is working.",
+            },
+            {
+              id: "process",
+              label: "Process",
+              icon: Layers,
+              description: "Process-level coverage (CS, ACC, Retention, NDR) across brands.",
+            },
+            {
+              id: "employee",
+              label: "Employee",
+              icon: User,
+              description: "Full tile calendar for one team member with day details.",
+            },
+          ]}
+        />
+      )}
+
+      {/* Compact Control Strip: Conflicts-Only Toggle + Secondary More Options */}
+      {data?.exists && (
+        <div className="surface-card p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <StatusBadge
+                status={isPublished ? "covered" : "at_risk"}
+                label={isPublished ? "Published (Locked)" : "Draft"}
+              />
+
               <button
-                key={item.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setViewTab(item.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
-                  active
-                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                    : "bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-subtle)] hover:bg-[var(--accent-soft)]"
+                aria-pressed={conflictsOnly}
+                onClick={() => {
+                  setConflictsOnly((v) => !v);
+                  setShowConflictsPanel((v) => !v);
+                }}
+                className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+                  conflictsOnly
+                    ? "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]"
+                    : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                {item.label}
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                <span>Conflicts only</span>
+                <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
+                  {gapCount + riskCount}
+                </span>
               </button>
-            );
-          })}
-        </div>
-      )}
+            </div>
 
-      {/* Filters + Legend + Conflict Strip */}
-      {data?.exists && (
-        <div className="space-y-3">
-          {viewMode === "MANAGER" && (
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <RosterKeyPopover />
+            </div>
+          </div>
+
+          {/* Hidden behind "More options": Publish/Reopen, Check Rules, Filters, Week/Day toggle */}
+          {showMoreOptions && viewMode === "MANAGER" && (
+            <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2.5">
+              {isPublished ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleStatusToggle("DRAFT")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-risk-text)]"
+                >
+                  <Unlock className="h-4 w-4" aria-hidden="true" />
+                  Reopen draft
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleStatusToggle("PUBLISHED")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-covered-text)]"
+                >
+                  <Lock className="h-4 w-4" aria-hidden="true" />
+                  Publish schedule
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRevalidate}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                Check rules again
+              </button>
+
+              {effectiveViewTab !== "employee" && (
+                <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1">
+                  {(["month", "week", "day"] as const).map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => {
+                        setHorizon(h);
+                        setHorizonIndex(0);
+                      }}
+                      className={`rounded-full px-3.5 py-1 text-[13px] font-semibold capitalize ${
+                        horizon === h
+                          ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    >
+                      {h}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {horizon !== "month" && dates.length > 0 && effectiveViewTab !== "employee" && (
+                <div className="inline-flex items-center gap-1 text-[13px]">
+                  <button
+                    type="button"
+                    onClick={() => setHorizonIndex((i) => Math.max(0, i - 1))}
+                    className="rounded-full border border-[var(--border-subtle)] px-3 py-1 font-medium"
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHorizonIndex((i) =>
+                        horizon === "week"
+                          ? Math.min(Math.floor((dates.length - 1) / 7), i + 1)
+                          : Math.min(dates.length - 1, i + 1)
+                      )
+                    }
+                    className="rounded-full border border-[var(--border-subtle)] px-3 py-1 font-medium"
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+
               <select
                 aria-label="Filter by pod"
                 value={podFilter}
                 onChange={(e) => setPodFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
               >
                 <option value="ALL">All Pods</option>
                 {(data.pods ?? []).map((p) => (
@@ -678,7 +706,7 @@ export default function RosterPage() {
                 aria-label="Filter by brand"
                 value={brandFilter}
                 onChange={(e) => setBrandFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
               >
                 <option value="ALL">All Brands</option>
                 {(data.brands ?? []).map((b) => (
@@ -692,7 +720,7 @@ export default function RosterPage() {
                 aria-label="Filter by process"
                 value={processFilter}
                 onChange={(e) => setProcessFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
               >
                 <option value="ALL">All Processes</option>
                 {(data.processes ?? []).map((pr) => (
@@ -706,7 +734,7 @@ export default function RosterPage() {
                 aria-label="Filter by employee"
                 value={employeeFilter}
                 onChange={(e) => setEmployeeFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-main)]"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
               >
                 <option value="ALL">All Employees</option>
                 {(data.employees ?? []).map((emp) => (
@@ -715,53 +743,36 @@ export default function RosterPage() {
                   </option>
                 ))}
               </select>
-
-              {(podFilter !== "ALL" ||
-                brandFilter !== "ALL" ||
-                processFilter !== "ALL" ||
-                employeeFilter !== "ALL") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPodFilter("ALL");
-                    setBrandFilter("ALL");
-                    setProcessFilter("ALL");
-                    setEmployeeFilter("ALL");
-                  }}
-                  className="text-xs font-semibold text-[var(--status-covered)] hover:underline"
-                >
-                  Clear filters
-                </button>
-              )}
             </div>
           )}
+        </div>
+      )}
 
-          {/* Compact Issues Strip (Side Panel Toggle) */}
-          <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-xs">
-            <span className="text-[var(--text-muted)]">
-              Tap any day to edit status or coverage · Hover for plain-English details
+      {isPublished && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] px-4 py-3 text-[13px] text-[var(--status-covered-text)]">
+          <span className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <strong>Published schedule:</strong> Edits and repairs are locked. Open <strong>More options</strong> to reopen as draft.
             </span>
+          </span>
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={() => setShowConflictsPanel((p) => !p)}
-              className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-1 hover:bg-[var(--accent-soft)]"
-            >
-              <StatusBadge
-                status={gapCount > 0 ? "gap" : riskCount > 0 ? "at_risk" : "covered"}
-                label={
-                  gapCount > 0
-                    ? `${gapCount} nobody covering · ${riskCount} at risk`
-                    : riskCount > 0
-                    ? `${riskCount} at risk`
-                    : "All covered"
-                }
-              />
-              <span className="font-semibold text-[var(--text-main)]">
-                {showConflictsPanel ? "Hide side panel" : "Gap details"}
-              </span>
-            </button>
-          </div>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between rounded-2xl border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] px-4 py-3 text-[15px] text-[var(--status-gap-text)]"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="rounded-full p-1"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -903,7 +914,7 @@ export default function RosterPage() {
                         />
                       </div>
                       {hol && (
-                        <p className="mt-1 text-[11px] font-medium text-sky-700">
+                        <p className="mt-1 text-xs font-medium text-sky-700">
                           Holiday: {hol.name}
                         </p>
                       )}
@@ -913,20 +924,20 @@ export default function RosterPage() {
                           return (
                             <span
                               key={bpId}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700"
+                              className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-700"
                             >
                               {bp?.brandName.split(" ")[0]} · {bp?.processCode}
                             </span>
                           );
                         })}
                         {bpIds.length === 0 && code === "W" && (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-xs text-slate-400">
                             Standby / no brand slot
                           </span>
                         )}
                       </div>
                       {dayConflicts.length > 0 && (
-                        <p className="mt-2 text-[11px] font-medium text-red-700">
+                        <p className="mt-2 text-xs font-medium text-red-700">
                           ⚠ {dayConflicts[0].title}
                         </p>
                       )}
@@ -978,7 +989,7 @@ export default function RosterPage() {
                                 }`}
                               >
                                 <div>{d.slice(8)}</div>
-                                <div className="text-[10px] font-normal opacity-80">
+                                <div className="text-xs font-normal opacity-80">
                                   {isToday ? "Today" : DAY_NAMES[dowIdx]}
                                 </div>
                               </th>
@@ -1006,7 +1017,7 @@ export default function RosterPage() {
                                 <div className="truncate max-w-48 font-semibold">
                                   {emp.name}
                                 </div>
-                                <div className="text-[11px] font-normal text-[var(--text-muted)]">
+                                <div className="text-xs font-normal text-[var(--text-muted)]">
                                   {emp.pod?.name ?? "No Pod"} · Max {emp.dailyWorkloadLimit}u
                                 </div>
                               </th>
@@ -1065,7 +1076,7 @@ export default function RosterPage() {
                                         tooltip={plainTooltip}
                                       />
                                       {code === "W" && bpIds.length > 0 && (
-                                        <span className="mt-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                                        <span className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">
                                           {horizon === "day"
                                             ? bpNames || `${bpIds.length} brand(s)`
                                             : `${bpIds.length}p`}
@@ -1119,7 +1130,7 @@ export default function RosterPage() {
                                 }`}
                               >
                                 <div>{d.slice(8)}</div>
-                                <div className="text-[10px] font-normal opacity-80">
+                                <div className="text-xs font-normal opacity-80">
                                   {isToday ? "Today" : DAY_NAMES[dowIdx]}
                                 </div>
                               </th>
@@ -1139,7 +1150,7 @@ export default function RosterPage() {
                                 className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
                               >
                                 <div className="font-semibold">{bp.brandName}</div>
-                                <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                                <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
                                   <span className="font-mono font-bold text-[var(--status-covered)]">
                                     {bp.processCode}
                                   </span>
@@ -1169,7 +1180,7 @@ export default function RosterPage() {
                                   return (
                                     <td
                                       key={d}
-                                      className={`border-r border-[var(--border-subtle)] p-1 text-center text-[10px] text-[var(--text-muted)] ${
+                                      className={`border-r border-[var(--border-subtle)] p-1 text-center text-xs text-[var(--text-muted)] ${
                                         isToday ? "bg-[#f4fcce]" : "bg-[var(--accent-soft)]/50"
                                       }`}
                                       title={req.reason}
@@ -1213,7 +1224,7 @@ export default function RosterPage() {
                                         bpConflicts[0]?.explanation ??
                                         `${assigned.length}/${req.requiredStaff} covered`
                                       }
-                                      className={`w-full rounded-full border px-1.5 py-1 text-[11px] font-semibold ${cellStyle}`}
+                                      className={`w-full rounded-full border px-1.5 py-1 text-xs font-semibold ${cellStyle}`}
                                     >
                                       {assigned.length}/{req.requiredStaff}
                                     </button>
@@ -1345,15 +1356,15 @@ export default function RosterPage() {
         />
       )}
 
-      {/* Brand/Process Cell Inspector Modal */}
+      {/* Brand/Process Cell Inspector Side Panel */}
       {inspectBpCell && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="bp-inspect-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-xl space-y-4">
+          <div className="h-full w-full max-w-md overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-5">
             <div className="flex items-start justify-between border-b border-[var(--border-subtle)] pb-3">
               <div>
                 <h2 id="bp-inspect-title" className="text-base font-medium text-[var(--text-main)]">

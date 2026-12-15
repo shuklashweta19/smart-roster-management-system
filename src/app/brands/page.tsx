@@ -156,6 +156,7 @@ export default function BrandsPage() {
   const [priorityFilter, setPriorityFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<"name" | "priority">("priority");
   const [riskOnly, setRiskOnly] = useState(false);
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<BrandItem | null>(null);
@@ -215,6 +216,9 @@ export default function BrandsPage() {
         const sp = new URLSearchParams(window.location.search);
         if (sp.get("action") === "new" && viewMode === "MANAGER") {
           setWizardOpen(true);
+        }
+        if (sp.get("risk") === "1") {
+          setRiskOnly(true);
         }
       }
     }, 0);
@@ -379,7 +383,7 @@ export default function BrandsPage() {
         </div>
       )}
 
-      {/* Search, Priority & Status Filter Bar */}
+      {/* Search, Status Chips & More Options */}
       <section className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[200px]">
@@ -390,7 +394,7 @@ export default function BrandsPage() {
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search brand name, website or pod..."
               aria-label="Search brands"
-              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2 pl-10 pr-9 text-[15px] text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
             />
             {search && (
               <button
@@ -404,45 +408,15 @@ export default function BrandsPage() {
             )}
           </div>
 
-          <select
-            aria-label="Filter by priority"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions((m) => !m)}
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[13px] font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
           >
-            <option value="ALL">All priorities</option>
-            <option value="URGENT">Urgent</option>
-            <option value="HIGH">High</option>
-            <option value="MEDIUM">Normal</option>
-            <option value="LOW">Low</option>
-          </select>
-
-          <select
-            aria-label="Sort brands"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "name" | "priority")}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
-          >
-            <option value="priority">Sort: Priority first</option>
-            <option value="name">Sort: A to Z</option>
-          </select>
-
-          <select
-            aria-label="Filter by pod"
-            value={podFilter}
-            onChange={(e) => setPodFilter(e.target.value)}
-            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-xs font-semibold text-[var(--text-main)]"
-          >
-            <option value="ALL">All pods</option>
-            {pods.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            {showMoreOptions ? "Fewer options" : "More options"}
+          </button>
         </div>
 
-        {/* Status Pill Filters */}
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: "ALL", label: "All brands" },
@@ -455,10 +429,10 @@ export default function BrandsPage() {
               key={st.id}
               type="button"
               onClick={() => setStatusFilter(st.id)}
-              className={`rounded-full px-3.5 py-1 text-xs font-semibold transition-colors ${
+              className={`min-h-[40px] rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${
                 statusFilter === st.id
                   ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                  : "bg-[var(--accent-soft)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
+                  : "border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] text-[var(--text-muted)] hover:text-[var(--text-main)]"
               }`}
             >
               {st.label}
@@ -468,16 +442,57 @@ export default function BrandsPage() {
           <button
             type="button"
             onClick={() => setRiskOnly((r) => !r)}
-            className={`ml-auto inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1 text-xs font-semibold ${
+            className={`ml-auto min-h-[40px] inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] font-semibold ${
               riskOnly
                 ? "border-[var(--status-risk)]/40 bg-[var(--status-risk-bg)] text-[var(--status-risk-text)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
             }`}
           >
-            <AlertTriangle className="h-3.5 w-3.5" />
-            Single person, no backup
+            <AlertTriangle className="h-4 w-4" />
+            At-risk brands
           </button>
         </div>
+
+        {showMoreOptions && (
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-3">
+            <select
+              aria-label="Filter by priority"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+            >
+              <option value="ALL">All priorities</option>
+              <option value="URGENT">Urgent</option>
+              <option value="HIGH">High</option>
+              <option value="MEDIUM">Normal</option>
+              <option value="LOW">Low</option>
+            </select>
+
+            <select
+              aria-label="Sort brands"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as "name" | "priority")}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+            >
+              <option value="priority">Sort: Priority first</option>
+              <option value="name">Sort: A to Z</option>
+            </select>
+
+            <select
+              aria-label="Filter by pod"
+              value={podFilter}
+              onChange={(e) => setPodFilter(e.target.value)}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-main)]"
+            >
+              <option value="ALL">All pods</option>
+              {pods.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </section>
 
       {/* Brand Cards */}
@@ -564,7 +579,7 @@ export default function BrandsPage() {
                         </div>
                       </div>
                       <span
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           PRIORITY_STYLE[brand.priority]
                         }`}
                       >
@@ -575,7 +590,7 @@ export default function BrandsPage() {
                     {/* Work Status & 1-Line Task Summary */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           WORK_STATUS_STYLE[brand.computedStatus]
                         }`}
                       >
@@ -588,7 +603,7 @@ export default function BrandsPage() {
 
                     {/* Coverage Bar */}
                     <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between text-xs">
                         <span className="text-[var(--text-muted)]">Coverage &amp; backup</span>
                         <span className="font-semibold text-[var(--text-main)]">
                           {coveragePct}% covered ({backedUpBps}/{activeBps.length} backed up)
@@ -617,19 +632,19 @@ export default function BrandsPage() {
                           <span
                             key={personName}
                             title={personName}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--accent-soft)] text-[10px] font-bold text-[var(--text-main)]"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--text-main)]"
                           >
                             {pInit}
                           </span>
                         );
                       })}
                       {assignedPeople.length > 4 && (
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--bg-dark)] text-[10px] font-bold text-[var(--accent-primary)]">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
                           +{assignedPeople.length - 4}
                         </span>
                       )}
                       {assignedPeople.length === 0 && (
-                        <span className="text-[11px] font-medium text-[var(--status-gap)]">
+                        <span className="text-xs font-medium text-[var(--status-gap)]">
                           Nobody assigned
                         </span>
                       )}
@@ -666,14 +681,14 @@ export default function BrandsPage() {
                     {selectedBrand.name}
                   </h2>
                   <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                       PRIORITY_STYLE[selectedBrand.priority]
                     }`}
                   >
                     {PRIORITY_HUMAN_LABELS[selectedBrand.priority]}
                   </span>
                   <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                       WORK_STATUS_STYLE[selectedBrand.computedStatus]
                     }`}
                   >
@@ -879,7 +894,7 @@ export default function BrandsPage() {
                                 onClick={() =>
                                   setAssignTypeByBp((p) => ({ ...p, [bp.id]: t }))
                                 }
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                                   targetType === t
                                     ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
                                     : "text-[var(--text-muted)]"
@@ -893,7 +908,7 @@ export default function BrandsPage() {
 
                         {freeFirst.length > 0 && (
                           <div className="space-y-1.5">
-                            <p className="text-[11px] font-semibold text-emerald-700">
+                            <p className="text-xs font-semibold text-emerald-700">
                               Free to assign (&lt;70% loaded) — tap to assign:
                             </p>
                             <div className="flex flex-wrap gap-1.5">
@@ -904,7 +919,7 @@ export default function BrandsPage() {
                                   onClick={() =>
                                     void handleOneClickAssign(bp.id, emp.id, targetType)
                                   }
-                                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-zinc-900 hover:bg-[var(--status-covered-bg)]"
+                                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-900 hover:bg-[var(--status-covered-bg)]"
                                 >
                                   <Plus className="h-3 w-3 text-emerald-600" />
                                   {emp.name} ({emp.availablePercent}% free)
@@ -988,7 +1003,7 @@ export default function BrandsPage() {
                         {bp.overrides.map((ov) => (
                           <div
                             key={ov.id}
-                            className="text-[11px] text-zinc-600"
+                            className="text-xs text-zinc-600"
                           >
                             {formatDateISO(ov.date)}:{" "}
                             {ov.isOpen ? `Min ${ov.minStaffOverride ?? 1}` : "Closed"} (
