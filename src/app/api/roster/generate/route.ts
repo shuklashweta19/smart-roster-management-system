@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { generateAndPersistRoster } from "@/lib/scheduler/service";
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
