@@ -16,6 +16,7 @@ export interface BandwidthResult {
   availablePercent: number;
   isFreeToAssign: boolean;
   availabilityStatus: AvailabilityStatus;
+  backupCount?: number;
 }
 
 export const PRIORITY_HUMAN_LABELS: Record<

@@ -58,12 +58,22 @@ export async function GET() {
         )
         .reduce((sum, a) => sum + a.brandProcess.workloadWeight, 0);
 
-      const bandwidth = computeEmployeeBandwidth({
-        isActive: emp.isActive,
-        onApprovedLeave: onLeaveSet.has(emp.id),
-        activeWorkload,
-        dailyWorkloadLimit: emp.dailyWorkloadLimit,
-      });
+      const backupCount = emp.assignments.filter(
+        (a) =>
+          a.assignmentType === "BACKUP" &&
+          a.brandProcess.isActive &&
+          a.brandProcess.brand.isActive
+      ).length;
+
+      const bandwidth = {
+        ...computeEmployeeBandwidth({
+          isActive: emp.isActive,
+          onApprovedLeave: onLeaveSet.has(emp.id),
+          activeWorkload,
+          dailyWorkloadLimit: emp.dailyWorkloadLimit,
+        }),
+        backupCount,
+      };
 
       return {
         ...emp,

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { X, Thermometer, CheckCircle2, AlertTriangle } from "lucide-react";
 import { HandoverCard, HandoverBrandData } from "./HandoverCard";
 import { StatusBadge } from "./StatusBadge";
@@ -50,6 +50,14 @@ export function SickDayModal({
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const handlePreview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,6 +125,9 @@ export function SickDayModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="sickday-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
     >
       <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-4">
@@ -194,7 +205,9 @@ export function SickDayModal({
               </p>
               <StatusBadge
                 status={preview.affectedItems.length > 0 ? "at_risk" : "covered"}
-                label={`${preview.affectedItems.length} brand-process(es) affected`}
+                label={`${preview.affectedItems.length} ${
+                  preview.affectedItems.length === 1 ? "process" : "processes"
+                } affected`}
               />
             </div>
 
@@ -202,7 +215,7 @@ export function SickDayModal({
               <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
-                  This month&apos;s roster is <strong>PUBLISHED</strong>. Reopen it as Draft on the Roster page to confirm changes.
+                  This month&apos;s roster is <strong>Published</strong>. Reopen it as Draft on the Roster page to confirm changes.
                 </span>
               </div>
             )}

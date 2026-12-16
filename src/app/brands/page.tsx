@@ -14,6 +14,8 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { HandoverCard } from "@/components/HandoverCard";
 import { AddBrandWizard } from "@/components/AddBrandWizard";
+import { CollapsibleSection, SidePanel } from "@/components/SidePanel";
+import { HoverPreviewLink, MagneticWrap, TiltCard } from "@/components/MotionEffects";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { CALENDAR_TYPE_LABELS } from "@/lib/types";
@@ -47,6 +49,7 @@ interface BandwidthPerson {
   remainingBandwidth: number;
   availablePercent: number;
   isFreeToAssign: boolean;
+  backupCount?: number;
   skills: Array<{ processId: string }>;
 }
 
@@ -122,11 +125,12 @@ const PRIORITY_RANK: Record<BrandPriority, number> = {
 
 function buildBrandSummaryLine(b: BrandItem): string {
   const activeCount = b.brandProcesses.filter((bp) => bp.isActive).length;
-  return `${activeCount} active process(es) · ${b.totalWorkloadWeight}u load`;
+  const procWord = activeCount === 1 ? "active process" : "active processes";
+  return `${activeCount} ${procWord} · ${b.totalWorkloadWeight} daily load`;
 }
 
 export default function BrandsPage() {
-  const { viewMode, selectedEmployeeId } = useViewMode();
+  const { viewMode, selectedEmployeeId, selectedMonth } = useViewMode();
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [pods, setPods] = useState<PodOption[]>([]);
   const [processes, setProcesses] = useState<ProcessOption[]>([]);
@@ -175,10 +179,12 @@ export default function BrandsPage() {
       }
 
       const [bRes, pRes, prRes, bwRes] = await Promise.all([
-        fetch(`/api/brands?${brandParams.toString()}`),
-        fetch("/api/pods"),
-        fetch("/api/processes"),
-        viewMode === "MANAGER" ? fetch("/api/bandwidth") : Promise.resolve(null),
+        fetch(`/api/brands?${brandParams.toString()}`, { cache: "no-store" }),
+        fetch("/api/pods", { cache: "no-store" }),
+        fetch("/api/processes", { cache: "no-store" }),
+        viewMode === "MANAGER"
+          ? fetch("/api/bandwidth", { cache: "no-store" })
+          : Promise.resolve(null),
       ]);
       if (bRes.ok) {
         const list: BrandItem[] = await bRes.json();
@@ -294,9 +300,21 @@ export default function BrandsPage() {
   const handleOneClickAssign = async (
     bpId: string,
     employeeId: string,
-    assignmentType: "PRIMARY" | "BACKUP"
+    assignmentType: "PRIMARY" | "BACKUP",
+    bpWeight = 1
   ) => {
     setMessage(null);
+    const candidate = bandwidthList.find((e) => e.id === employeeId);
+    if (
+      assignmentType === "PRIMARY" &&
+      candidate &&
+      candidate.activeWorkload + bpWeight > candidate.dailyWorkloadLimit
+    ) {
+      const ok = confirm(
+        `Warning: ${candidate.name} already has Working load ${candidate.activeWorkload}/${candidate.dailyWorkloadLimit}. Assigning them as Primary (+${bpWeight}) exceeds their daily limit and will be blocked. Continue anyway?`
+      );
+      if (!ok) return;
+    }
     const res = await fetch("/api/bandwidth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -311,6 +329,11 @@ export default function BrandsPage() {
     if (!res.ok) {
       setMessage({ type: "err", text: json.error ?? "Could not assign person." });
     } else {
+      await fetch("/api/roster/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthKey: selectedMonth }),
+      }).catch(() => {});
       setMessage({ type: "ok", text: "Person assigned and capacity checked." });
       await loadAll();
     }
@@ -321,6 +344,11 @@ export default function BrandsPage() {
       method: "DELETE",
     });
     if (res.ok) {
+      await fetch("/api/roster/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthKey: selectedMonth }),
+      }).catch(() => {});
       await loadAll();
     }
   };
@@ -364,14 +392,16 @@ export default function BrandsPage() {
         helpAnchor="brands"
         actions={
           viewMode === "MANAGER" ? (
-            <button
-              type="button"
-              onClick={() => setWizardOpen(true)}
-              className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-            >
-              <Plus className="h-4 w-4" />
-              Add brand
-            </button>
+            <MagneticWrap>
+              <button
+                type="button"
+                onClick={() => setWizardOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+              >
+                <Plus className="h-4 w-4" />
+                Add brand
+              </button>
+            </MagneticWrap>
           ) : undefined
         }
       />
@@ -563,12 +593,12 @@ export default function BrandsPage() {
               .toUpperCase();
 
             return (
-              <button
-                key={brand.id}
-                type="button"
-                onClick={() => setSelectedBrand(brand)}
-                className="surface-card overflow-hidden text-left hover:shadow-md transition-all flex flex-col"
-              >
+              <TiltCard key={brand.id} className="h-full">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBrand(brand)}
+                  className="surface-card w-full h-full overflow-hidden text-left hover:shadow-md transition-all flex flex-col"
+                >
                 {/* Coloured Top Strip */}
                 <div className={`h-1.5 w-full ${stripColor}`} />
 
@@ -584,22 +614,22 @@ export default function BrandsPage() {
                             {brand.name}
                           </p>
                           <p className="truncate text-xs text-[var(--text-muted)]">
-                            {brand.pod?.name ?? "No pod"} · {activeBps.length} active process(es)
+                            {brand.pod?.name ?? "No pod"}
                           </p>
                         </div>
                       </div>
+                    </div>
+
+                    {/* Priority & Status Badges */}
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
-                        title="Account priority tier (separate from operational status)"
-                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                        title="Account priority tier"
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                           PRIORITY_STYLE[brand.priority]
                         }`}
                       >
                         Priority: {PRIORITY_HUMAN_LABELS[brand.priority]}
                       </span>
-                    </div>
-
-                    {/* Operational Status & Process Load Summary */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         title="Manager-controlled operational status"
                         className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
@@ -608,55 +638,28 @@ export default function BrandsPage() {
                       >
                         Status: {BRAND_STATUS_HUMAN_LABELS[brand.computedStatus]}
                       </span>
-                      <span className="text-xs text-[var(--text-muted)]">
-                        {buildBrandSummaryLine(brand)}
-                      </span>
                     </div>
 
-                    {/* Separate Days Covered & Backup Lines (No Contradiction) */}
-                    <div className="space-y-2">
+                    {/* Show coverage bar only when processes are short */}
+                    {activeBps.length > 0 && coveredBps < activeBps.length && (
                       <div className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-[var(--text-muted)]">Days covered</span>
-                          <span className="font-semibold text-[var(--text-main)]">
-                            {activeBps.length === 0
-                              ? "No processes"
-                              : coveredBps === activeBps.length
-                                ? "All required days"
-                                : `${coveredBps} of ${activeBps.length} processes`}
+                          <span className="text-[var(--text-muted)]">Coverage</span>
+                          <span className="font-semibold text-[var(--status-gap-text)]">
+                            {coveredBps} of {activeBps.length} processes
                           </span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
                           <div
-                            className={`h-full rounded-full ${
-                              assignedPeople.length === 0 || coveredBps < activeBps.length
-                                ? "bg-[var(--status-gap)]"
-                                : "bg-[var(--status-covered)]"
-                            }`}
+                            className="h-full rounded-full bg-[var(--status-gap)]"
                             style={{ width: `${coveragePct}%` }}
                           />
                         </div>
                       </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[var(--text-muted)]">Backup</span>
-                        <span
-                          className={`font-semibold ${
-                            backedUpBps === 0
-                              ? "text-[var(--status-risk-text)]"
-                              : "text-[var(--status-covered-text)]"
-                          }`}
-                        >
-                          {backedUpBps === 0
-                            ? "No backup person"
-                            : backedUpBps === 1
-                              ? "1 backup ready"
-                              : `${backedUpBps} backups ready`}
-                        </span>
-                      </div>
-                    </div>
+                    )}
                   </div>
 
-                  {/* People Avatars + Single-Person Risk Warning */}
+                  {/* People Avatars + Single Coverage Badge */}
                   <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--border-subtle)] text-xs">
                     <div className="flex items-center -space-x-2">
                       {assignedPeople.slice(0, 4).map((personName) => {
@@ -688,7 +691,9 @@ export default function BrandsPage() {
                       )}
                     </div>
 
-                    {singlePersonRisk ? (
+                    {coveredBps < activeBps.length ? (
+                      <StatusBadge status="gap" label="Needs cover" />
+                    ) : singlePersonRisk ? (
                       <StatusBadge status="at_risk" label="No backup person" />
                     ) : missingBackup ? (
                       <StatusBadge status="at_risk" label="Needs backup" />
@@ -704,27 +709,44 @@ export default function BrandsPage() {
                     )}
                   </div>
                 </div>
-              </button>
+                </button>
+              </TiltCard>
             );
           })}
         </section>
       )}
 
       {/* Brand Detail Drawer */}
-      {selectedBrand && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/45"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${selectedBrand.name} details`}
-        >
-          <div className="w-full max-w-2xl bg-white h-full overflow-y-auto p-6 shadow-2xl border-l border-[var(--border-subtle)] space-y-6">
-            <div className="flex items-start justify-between gap-3 pb-4 border-b border-[var(--border-subtle)]">
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl font-bold text-zinc-900">
-                    {selectedBrand.name}
-                  </h2>
+      {selectedBrand &&
+        (() => {
+          const dActive = selectedBrand.brandProcesses.filter((bp) => bp.isActive);
+          const dCovered = dActive.filter((bp) =>
+            bp.assignments.some((a) => a.assignmentType === "PRIMARY")
+          ).length;
+          const dBacked = dActive.filter((bp) =>
+            bp.assignments.some((a) => a.assignmentType === "BACKUP")
+          ).length;
+          return (
+            <SidePanel
+              title={selectedBrand.name}
+              subtitle={
+                selectedBrand.websiteUrl ? (
+                  <span className="inline-flex items-center gap-1">
+                    <Globe className="h-3.5 w-3.5" />
+                    <HoverPreviewLink
+                      href={selectedBrand.websiteUrl}
+                      label={selectedBrand.websiteUrl}
+                      previewTitle={selectedBrand.name}
+                      previewDetail={`${selectedBrand.pod?.name ?? "No pod"} · ${buildBrandSummaryLine(selectedBrand)}`}
+                      previewTag={BRAND_STATUS_HUMAN_LABELS[selectedBrand.computedStatus]}
+                    />
+                  </span>
+                ) : (
+                  selectedBrand.pod?.name ?? "No pod"
+                )
+              }
+              badges={
+                <>
                   <span
                     className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                       PRIORITY_STYLE[selectedBrand.priority]
@@ -739,120 +761,60 @@ export default function BrandsPage() {
                   >
                     Status: {BRAND_STATUS_HUMAN_LABELS[selectedBrand.computedStatus]}
                   </span>
-                </div>
-                {selectedBrand.websiteUrl && (
-                  <a
-                    href={selectedBrand.websiteUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:underline"
-                  >
-                    <Globe className="h-3.5 w-3.5" />
-                    {selectedBrand.websiteUrl}
-                  </a>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2">
-                {viewMode === "MANAGER" && (
+                </>
+              }
+              headerExtra={
+                viewMode === "MANAGER" ? (
                   <button
                     type="button"
                     onClick={() => void handleDeleteBrand(selectedBrand)}
                     aria-label="Remove brand"
-                    className="rounded-full border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-red-200 text-red-600 hover:bg-red-50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
-                )}
+                ) : undefined
+              }
+              summaryFacts={[
+                { label: "Pod", value: selectedBrand.pod?.name ?? "No pod" },
+                {
+                  label: "Coverage",
+                  value: `${dCovered} of ${dActive.length} processes`,
+                },
+                {
+                  label: "Backups",
+                  value:
+                    dBacked === 0
+                      ? "No backup"
+                      : `${dBacked} of ${dActive.length} backed up`,
+                },
+              ]}
+              onClose={() => setSelectedBrand(null)}
+              primaryFooter={
                 <button
                   type="button"
                   onClick={() => setSelectedBrand(null)}
-                  aria-label="Close drawer"
-                  className="rounded-full p-1.5 text-zinc-400 hover:bg-[var(--bg-page)]"
+                  className="rounded-full bg-[var(--accent-primary)] px-6 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
                 >
-                  <X className="h-5 w-5" />
+                  Done
                 </button>
-              </div>
-            </div>
-
-            {/* Priority & Manager-Controlled Status */}
-            <div className="rounded-2xl bg-[var(--bg-page)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="space-y-0.5 text-zinc-700">
-                <p>
-                  {buildBrandSummaryLine(selectedBrand)}
-                </p>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Account priority sets importance tier; operational status is controlled directly by the manager.
-                </p>
-              </div>
-              {viewMode === "MANAGER" && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                    Priority
-                    <select
-                      aria-label="Brand priority"
-                      value={selectedBrand.priority}
-                      onChange={(e) =>
-                        void handlePatchBrand(selectedBrand.id, {
-                          priority: e.target.value as BrandPriority,
-                        })
-                      }
-                      className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
-                    >
-                      <option value="URGENT">Urgent</option>
-                      <option value="HIGH">High</option>
-                      <option value="MEDIUM">Normal</option>
-                      <option value="LOW">Low</option>
-                    </select>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
-                    Status
-                    <select
-                      aria-label="Brand operational status"
-                      value={selectedBrand.computedStatus}
-                      onChange={(e) =>
-                        void handlePatchBrand(selectedBrand.id, {
-                          manualStatus: e.target.value as BrandWorkStatus,
-                        })
-                      }
-                      className="rounded-full border border-[var(--border-subtle)] bg-white px-3 py-1 text-xs font-semibold text-[var(--text-primary)]"
-                    >
-                      <option value="NOT_STARTED">Not started</option>
-                      <option value="ONGOING">Ongoing</option>
-                      <option value="ON_HOLD">On hold</option>
-                      <option value="COMPLETED">Completed</option>
-                      <option value="INACTIVE">Inactive</option>
-                    </select>
-                  </label>
-                </div>
-              )}
-            </div>
-
-            <HandoverCard
-              brand={selectedBrand}
-              processesLabel={selectedBrand.brandProcesses
-                .filter((bp) => bp.isActive)
-                .map((bp) => bp.process.code)
-                .join(", ")}
-              canEdit={viewMode === "MANAGER"}
-              onUpdated={() => void loadAll()}
-            />
-
-            {/* Processes + "Free to assign" First One-Click Assign */}
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold text-zinc-900">
-                Processes, backups &amp; free-to-assign people
-              </h3>
-              {selectedBrand.brandProcesses.map((bp) => {
+              }
+            >
+              {/* 1. Processes & Backups (Open first) */}
+              <CollapsibleSection
+                title="Processes & backups"
+                badge={`${dActive.length} processes`}
+                defaultOpen
+              >
+                {selectedBrand.brandProcesses.map((bp) => {
                 const alreadyIds = new Set(bp.assignments.map((a) => a.employeeId));
                 const qualified = bandwidthList.filter(
-                  (e) =>
-                    e.isActive &&
-                    e.skills.some((s) => s.processId === bp.processId) &&
-                    !alreadyIds.has(e.id)
+                  (e) => e.isActive && e.skills.some((s) => s.processId === bp.processId)
                 );
-                const freeFirst = qualified.filter((e) => e.isFreeToAssign);
-                const restQualified = qualified.filter((e) => !e.isFreeToAssign);
+                const unassignedQualified = qualified.filter((e) => !alreadyIds.has(e.id));
+                const alreadyAssigned = qualified.filter((e) => alreadyIds.has(e.id));
+                const freeFirst = unassignedQualified.filter((e) => e.isFreeToAssign);
+                const restQualified = unassignedQualified.filter((e) => !e.isFreeToAssign);
                 const targetType = assignTypeByBp[bp.id] ?? "PRIMARY";
 
                 return (
@@ -866,7 +828,8 @@ export default function BrandsPage() {
                           {bp.process.name} ({bp.process.code})
                         </p>
                         <p className="text-zinc-500">
-                          Weight {bp.workloadWeight}u · Min {bp.minStaff} person(s)
+                          Daily load {bp.workloadWeight} · Minimum {bp.minStaff}{" "}
+                          {bp.minStaff === 1 ? "person" : "people"}
                         </p>
                       </div>
 
@@ -973,12 +936,17 @@ export default function BrandsPage() {
                                   key={emp.id}
                                   type="button"
                                   onClick={() =>
-                                    void handleOneClickAssign(bp.id, emp.id, targetType)
+                                    void handleOneClickAssign(
+                                      bp.id,
+                                      emp.id,
+                                      targetType,
+                                      bp.workloadWeight
+                                    )
                                   }
                                   className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-900 hover:bg-[var(--status-covered-bg)]"
                                 >
                                   <Plus className="h-3 w-3 text-emerald-600" />
-                                  {emp.name} ({emp.availablePercent}% free)
+                                  {emp.name} · Working load {emp.activeWorkload}/{emp.dailyWorkloadLimit} ({emp.availablePercent}% free) · Backup for {emp.backupCount ?? 0}
                                 </button>
                               ))}
                             </div>
@@ -990,7 +958,12 @@ export default function BrandsPage() {
                             defaultValue=""
                             onChange={(e) => {
                               if (e.target.value) {
-                                void handleOneClickAssign(bp.id, e.target.value, targetType);
+                                void handleOneClickAssign(
+                                  bp.id,
+                                  e.target.value,
+                                  targetType,
+                                  bp.workloadWeight
+                                );
                                 e.target.value = "";
                               }
                             }}
@@ -1001,15 +974,31 @@ export default function BrandsPage() {
                             </option>
                             {restQualified.map((e) => (
                               <option key={e.id} value={e.id}>
-                                {e.name} — {e.activeWorkload}/{e.dailyWorkloadLimit} load
+                                {e.name} — Working load {e.activeWorkload}/{e.dailyWorkloadLimit} · Backup for {e.backupCount ?? 0}
                                 {e.onApprovedLeave
                                   ? " (Away on leave)"
-                                  : e.remainingBandwidth < bp.workloadWeight
-                                  ? " (At limit — will block)"
+                                  : e.remainingBandwidth < bp.workloadWeight && targetType === "PRIMARY"
+                                  ? " (Over limit)"
                                   : ""}
                               </option>
                             ))}
                           </select>
+                        )}
+
+                        {alreadyAssigned.length > 0 && (
+                          <div className="pt-1 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                              Already assigned:
+                            </span>
+                            {alreadyAssigned.map((emp) => (
+                              <span
+                                key={emp.id}
+                                className="inline-flex items-center gap-1 rounded-full border border-[var(--priority-low-border)] bg-[var(--priority-low-bg)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--priority-low-text)]"
+                              >
+                                {emp.name} · Working load {emp.activeWorkload}/{emp.dailyWorkloadLimit} · Backup for {emp.backupCount ?? 0}
+                              </span>
+                            ))}
+                          </div>
                         )}
                       </div>
                     )}
@@ -1071,10 +1060,73 @@ export default function BrandsPage() {
                   </div>
                 );
               })}
-            </div>
-          </div>
-        </div>
-      )}
+              </CollapsibleSection>
+
+              {/* 2. Overview & Status Controls */}
+              <CollapsibleSection title="Overview & status" defaultOpen={false}>
+                <div className="space-y-3">
+                  <p className="text-[15px] text-zinc-700">
+                    {buildBrandSummaryLine(selectedBrand)}
+                  </p>
+                  {viewMode === "MANAGER" && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block text-[14px] font-semibold text-[var(--text-muted)]">
+                        Priority
+                        <select
+                          aria-label="Brand priority"
+                          value={selectedBrand.priority}
+                          onChange={(e) =>
+                            void handlePatchBrand(selectedBrand.id, {
+                              priority: e.target.value as BrandPriority,
+                            })
+                          }
+                          className="mt-1.5 w-full rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[15px] font-semibold text-[var(--text-primary)]"
+                        >
+                          <option value="URGENT">Urgent</option>
+                          <option value="HIGH">High</option>
+                          <option value="MEDIUM">Normal</option>
+                          <option value="LOW">Low</option>
+                        </select>
+                      </label>
+                      <label className="block text-[14px] font-semibold text-[var(--text-muted)]">
+                        Status
+                        <select
+                          aria-label="Brand operational status"
+                          value={selectedBrand.computedStatus}
+                          onChange={(e) =>
+                            void handlePatchBrand(selectedBrand.id, {
+                              manualStatus: e.target.value as BrandWorkStatus,
+                            })
+                          }
+                          className="mt-1.5 w-full rounded-full border border-[var(--border-subtle)] bg-white px-3.5 py-2 text-[15px] font-semibold text-[var(--text-primary)]"
+                        >
+                          <option value="NOT_STARTED">Not started</option>
+                          <option value="ONGOING">Ongoing</option>
+                          <option value="ON_HOLD">On hold</option>
+                          <option value="COMPLETED">Completed</option>
+                          <option value="INACTIVE">Inactive</option>
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              </CollapsibleSection>
+
+              {/* 3. Handover Notes */}
+              <CollapsibleSection title="Handover" defaultOpen={false}>
+                <HandoverCard
+                  brand={selectedBrand}
+                  processesLabel={selectedBrand.brandProcesses
+                    .filter((bp) => bp.isActive)
+                    .map((bp) => bp.process.code)
+                    .join(", ")}
+                  canEdit={viewMode === "MANAGER"}
+                  onUpdated={() => void loadAll()}
+                />
+              </CollapsibleSection>
+            </SidePanel>
+          );
+        })()}
 
       <AddBrandWizard
         open={wizardOpen}

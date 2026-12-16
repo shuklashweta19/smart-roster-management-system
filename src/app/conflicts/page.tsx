@@ -17,9 +17,11 @@ import {
 import { StatusBadge } from "@/components/StatusBadge";
 import { PillTabs } from "@/components/PillTabs";
 import { HandoverCard, HandoverBrandData } from "@/components/HandoverCard";
+import { CollapsibleSection, PanelSummaryRow } from "@/components/SidePanel";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { formatDateISO } from "@/lib/validators";
+import { formatHumanText } from "@/lib/humanText";
 
 interface ConflictItem {
   id?: string;
@@ -60,6 +62,26 @@ interface SuggestionItem {
   currentStatus: string;
   requiresWoSwap: boolean;
   reasons: string[];
+}
+
+interface BandwidthCandidate {
+  id: string;
+  name: string;
+  isActive: boolean;
+  onApprovedLeave: boolean;
+  activeWorkload: number;
+  dailyWorkloadLimit: number;
+  remainingBandwidth: number;
+  availablePercent: number;
+  isFreeToAssign: boolean;
+  backupCount: number;
+  skills: Array<{ processId: string }>;
+}
+
+interface BrandProcessMeta {
+  id: string;
+  processId: string;
+  assignments: Array<{ employeeId: string }>;
 }
 
 function humanConflictLabel(type: string) {
@@ -130,30 +152,99 @@ export default function ConflictsPage() {
   const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
 
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
+  const [bandwidthList, setBandwidthList] = useState<BandwidthCandidate[]>([]);
+  const [bpMetaMap, setBpMetaMap] = useState<Record<string, BrandProcessMeta>>({});
   const [handover, setHandover] = useState<HandoverBrandData | null>(null);
   const [loadingCover, setLoadingCover] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [assigningBackupId, setAssigningBackupId] = useState<string | null>(null);
 
-  const loadRosterSummary = useCallback(async (targetMonth: string) => {
-    setError(null);
-    try {
-      const res = await fetch(`/api/roster?month=${encodeURIComponent(targetMonth)}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Could not load items.");
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load items.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    if (!selectedKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedKey(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedKey]);
+
+  const loadRosterSummary = useCallback(
+    async (targetMonth: string) => {
+      setError(null);
+      try {
+        const [res, bwRes, bRes] = await Promise.all([
+          fetch(`/api/roster?month=${encodeURIComponent(targetMonth)}`, {
+            cache: "no-store",
+          }),
+          viewMode === "MANAGER"
+            ? fetch("/api/bandwidth", { cache: "no-store" })
+            : Promise.resolve(null),
+          viewMode === "MANAGER"
+            ? fetch("/api/brands?viewerRole=Manager", { cache: "no-store" })
+            : Promise.resolve(null),
+        ]);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error ?? "Could not load items.");
+        setData(json);
+        if (bwRes && bwRes.ok) {
+          const bwJson = await bwRes.json();
+          setBandwidthList(bwJson.employees ?? []);
+        }
+        if (bRes && bRes.ok) {
+          const brandsJson = await bRes.json();
+          const map: Record<string, BrandProcessMeta> = {};
+          for (const b of brandsJson ?? []) {
+            for (const bp of b.brandProcesses ?? []) {
+              map[bp.id] = {
+                id: bp.id,
+                processId: bp.processId,
+                assignments: bp.assignments ?? [],
+              };
+            }
+          }
+          setBpMetaMap(map);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not load items.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [viewMode]
+  );
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/roster?month=${encodeURIComponent(monthKey)}`)
-      .then((r) => r.json())
-      .then((json) => {
-        if (active) setData(json);
+    Promise.all([
+      fetch(`/api/roster?month=${encodeURIComponent(monthKey)}`).then((r) => r.json()),
+      viewMode === "MANAGER"
+        ? fetch("/api/bandwidth")
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+      viewMode === "MANAGER"
+        ? fetch("/api/brands?viewerRole=Manager")
+            .then((r) => (r.ok ? r.json() : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([json, bwJson, brandsJson]) => {
+        if (!active) return;
+        setData(json);
+        if (bwJson?.employees) setBandwidthList(bwJson.employees);
+        if (Array.isArray(brandsJson)) {
+          const map: Record<string, BrandProcessMeta> = {};
+          for (const b of brandsJson) {
+            for (const bp of b.brandProcesses ?? []) {
+              map[bp.id] = {
+                id: bp.id,
+                processId: bp.processId,
+                assignments: bp.assignments ?? [],
+              };
+            }
+          }
+          setBpMetaMap(map);
+        }
       })
       .catch(() => {
         if (active) setError("Could not reach the schedule service.");
@@ -164,7 +255,7 @@ export default function ConflictsPage() {
     return () => {
       active = false;
     };
-  }, [monthKey]);
+  }, [monthKey, viewMode]);
 
   const rawConflicts = data?.roster?.conflicts ?? [];
   const scopedConflicts =
@@ -301,9 +392,10 @@ export default function ConflictsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not build schedule.");
+      const count = Number(json.totalConflicts ?? 0);
       setNotice(
-        Number(json.totalConflicts ?? 0) > 0
-          ? `Schedule ready. ${json.totalConflicts} item(s) need your attention.`
+        count > 0
+          ? `Schedule ready. ${count} ${count === 1 ? "item needs" : "items need"} your attention.`
           : "Schedule ready. Everything is covered."
       );
       await loadRosterSummary(monthKey);
@@ -365,6 +457,42 @@ export default function ConflictsPage() {
       setError(err instanceof Error ? err.message : "Could not assign cover.");
     } finally {
       setApplyingId(null);
+    }
+  };
+
+  const assignStandingBackup = async (employeeId: string) => {
+    if (!activeItem) return;
+    const bpId = activeItem.brandProcessId ?? activeItem.brandProcess?.id;
+    if (!bpId) return;
+    setAssigningBackupId(employeeId);
+    setError(null);
+    try {
+      const res = await fetch("/api/bandwidth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brandProcessId: bpId,
+          employeeId,
+          assignmentType: "BACKUP",
+          actorRole: "Manager",
+          actorName: "Operations Manager",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Could not add backup person.");
+
+      await fetch("/api/roster/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ monthKey }),
+      });
+
+      setNotice("Backup person assigned and schedule re-checked.");
+      await loadRosterSummary(monthKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not add backup person.");
+    } finally {
+      setAssigningBackupId(null);
     }
   };
 
@@ -466,28 +594,24 @@ export default function ConflictsPage() {
             label: "All",
             count: gapCount + riskCount + ruleWarnings.length + infoCount,
             icon: Layers,
-            description: "Dated coverage gaps first, then grouped no-backup brands, rule warnings and notes.",
           },
           {
             id: "GAP",
             label: "Gaps (days with nobody)",
             count: gapCount,
             icon: AlertCircle,
-            description: "Days with nobody covering or rules broken — fix these first with Suggested cover.",
           },
           {
             id: "AT_RISK",
-            label: "At risk (no backup)",
+            label: "Brands without backup",
             count: riskCount,
             icon: AlertTriangle,
-            description: "Standing risks where brands rely on one person with no backup.",
           },
           {
             id: "INFO",
             label: "Notes",
             count: infoCount,
             icon: Info,
-            description: "Soft preference reminders where coverage took priority.",
           },
         ]}
       />
@@ -522,7 +646,9 @@ export default function ConflictsPage() {
           {/* Left Dark Issue List */}
           <div className="lg:col-span-5 panel-dark p-4 space-y-4 max-h-[700px] overflow-y-auto">
             <div className="px-1 flex items-center justify-between text-xs text-[var(--text-on-dark-muted)]">
-              <span>{totalVisibleRows} item(s)</span>
+              <span>
+                {totalVisibleRows} {totalVisibleRows === 1 ? "item" : "items"}
+              </span>
               <span>Click one to review</span>
             </div>
 
@@ -560,7 +686,7 @@ export default function ConflictsPage() {
                           : item.employee?.name ?? item.title}
                       </p>
                       <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
-                        {item.explanation}
+                        {formatHumanText(item.explanation)}
                       </p>
                     </button>
                   );
@@ -572,7 +698,11 @@ export default function ConflictsPage() {
             {(visibleBrandGroups.length > 0 || visibleOtherAtRisk.length > 0) && (
               <div className="space-y-2">
                 <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
-                  No backup — standing risks ({visibleBrandGroups.length + visibleOtherAtRisk.length})
+                  {visibleBrandGroups.length + visibleOtherAtRisk.length}{" "}
+                  {visibleBrandGroups.length + visibleOtherAtRisk.length === 1
+                    ? "brand"
+                    : "brands"}{" "}
+                  without backup
                 </p>
 
                 {visibleBrandGroups.map((group) => {
@@ -580,6 +710,10 @@ export default function ConflictsPage() {
                   const hasSelectedChild = group.items.some(
                     (entry) => entry.key === activeEntry?.key
                   );
+                  const backupHint =
+                    group.items.length === 1
+                      ? "Add one more trained person to 1 process."
+                      : `Add one more trained person to each of the ${group.items.length} processes.`;
                   return (
                     <div
                       key={group.brandName}
@@ -604,23 +738,30 @@ export default function ConflictsPage() {
                         className="w-full text-left p-4 hover:bg-white/10 transition-colors space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <StatusBadge status="at_risk" label="Only one person trained" />
+                          <StatusBadge status="at_risk" label="No backup person" />
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-on-dark-muted)]">
                             {isExpanded ? (
                               <ChevronDown className="h-4 w-4" />
                             ) : (
                               <ChevronRight className="h-4 w-4" />
                             )}
-                            {group.items.length} processes
+                            {isExpanded ? "Hide processes" : "Show processes"}
                           </span>
                         </div>
                         <p className="text-sm font-medium text-[var(--text-on-dark)]">
                           {formatBrandRiskSummary(group.brandName, group.items.length)}
                         </p>
+                        <p className="text-xs text-[var(--text-on-dark-muted)]">
+                          {backupHint}
+                        </p>
                       </button>
 
                       {isExpanded && (
                         <div className="border-t border-white/10 bg-black/20 p-2 space-y-1.5">
+                          <p className="px-2 pt-1 text-[11px] font-semibold text-[var(--text-on-dark-muted)]">
+                            {group.items.length}{" "}
+                            {group.items.length === 1 ? "process" : "processes"} without backup:
+                          </p>
                           {group.items.map(({ key, item }) => {
                             const isChildSelected = activeEntry?.key === key;
                             return (
@@ -679,7 +820,7 @@ export default function ConflictsPage() {
                           : item.employee?.name ?? item.title}
                       </p>
                       <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
-                        {item.explanation}
+                        {formatHumanText(item.explanation)}
                       </p>
                     </button>
                   );
@@ -716,7 +857,7 @@ export default function ConflictsPage() {
                         {item.title}
                       </p>
                       <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
-                        {item.explanation}
+                        {formatHumanText(item.explanation)}
                       </p>
                     </button>
                   );
@@ -758,7 +899,7 @@ export default function ConflictsPage() {
                           : item.employee?.name ?? item.title}
                       </p>
                       <p className="text-xs text-[var(--text-on-dark-muted)] line-clamp-2">
-                        {item.explanation}
+                        {formatHumanText(item.explanation)}
                       </p>
                     </button>
                   );
@@ -767,106 +908,258 @@ export default function ConflictsPage() {
             )}
           </div>
 
-          {/* Right Slate-Blue Detail & Cover Suggestions Panel */}
-          <div className="lg:col-span-7 panel-slate p-6 space-y-5">
+          {/* Right Detail Panel (Consistent Header, 3 Summary Facts, Collapsible Sections, Pinned Action) */}
+          <div className="lg:col-span-7 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-lg overflow-hidden flex flex-col">
             {activeItem && (
               <>
-                <div className="space-y-2 pb-4 border-b border-[var(--text-on-slate)]/15">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge
-                      status={
-                        isCoverageGapType(activeItem.conflictType)
-                          ? "gap"
-                          : isRuleWarningType(activeItem.conflictType) ||
-                              activeItem.severity === "AT_RISK"
-                            ? "at_risk"
-                            : "info"
-                      }
-                      label={humanConflictLabel(activeItem.conflictType)}
-                    />
-                    <span className="text-xs font-semibold text-[var(--text-on-slate)]">
-                      {activeItem.conflictType === "NO_BACKUP_RISK"
-                        ? "Standing risk"
-                        : formatDateISO(activeItem.date)}
-                    </span>
+                <header className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-4 flex items-start justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge
+                        status={
+                          isCoverageGapType(activeItem.conflictType)
+                            ? "gap"
+                            : isRuleWarningType(activeItem.conflictType) ||
+                                activeItem.severity === "AT_RISK"
+                              ? "at_risk"
+                              : "info"
+                        }
+                        label={humanConflictLabel(activeItem.conflictType)}
+                      />
+                      <span className="text-xs font-semibold text-[var(--text-muted)]">
+                        {activeItem.conflictType === "NO_BACKUP_RISK"
+                          ? "Standing risk"
+                          : formatDateISO(activeItem.date)}
+                      </span>
+                    </div>
+                    <h2 className="text-[20px] font-bold text-[var(--text-primary)]">
+                      {activeItem.brandProcess
+                        ? `${activeItem.brandProcess.brand.name} (${activeItem.brandProcess.process.name})`
+                        : activeItem.employee?.name ?? activeItem.title}
+                    </h2>
                   </div>
-                  <h2 className="text-lg font-medium text-[var(--text-on-slate)]">
-                    {activeItem.brandProcess
-                      ? `${activeItem.brandProcess.brand.name} (${activeItem.brandProcess.process.name})`
-                      : activeItem.employee?.name ?? activeItem.title}
-                  </h2>
-                  <p className="text-sm text-[var(--text-on-slate)]/90">
-                    {activeItem.explanation}
-                  </p>
+
+                  {selectedKey && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedKey(null)}
+                      aria-label="Reset selection"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
+                    >
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                </header>
+
+                <div className="p-6 space-y-5 text-[15px]">
+                  <PanelSummaryRow
+                    facts={[
+                      {
+                        label: "Brand / Person",
+                        value:
+                          activeItem.brandProcess?.brand.name ??
+                          activeItem.employee?.name ??
+                          "—",
+                      },
+                      {
+                        label: "Process / Date",
+                        value:
+                          activeItem.conflictType === "NO_BACKUP_RISK"
+                            ? activeItem.brandProcess?.process.code ?? "All"
+                            : formatDateISO(activeItem.date),
+                      },
+                      {
+                        label: "Type",
+                        value: humanConflictLabel(activeItem.conflictType),
+                      },
+                    ]}
+                  />
+
+                  <CollapsibleSection title="Overview" defaultOpen>
+                    <p className="text-[15px] text-[var(--text-primary)] leading-relaxed">
+                      {formatHumanText(activeItem.explanation)}
+                    </p>
+                  </CollapsibleSection>
+
+                  {activeItem.conflictType === "NO_BACKUP_RISK" &&
+                  (activeItem.brandProcessId || activeItem.brandProcess?.id) ? (
+                    (() => {
+                      const bpId = activeItem.brandProcessId ?? activeItem.brandProcess!.id;
+                      const bpMeta = bpMetaMap[bpId];
+                      const alreadyIds = new Set(
+                        (bpMeta?.assignments ?? []).map((a) => a.employeeId)
+                      );
+                      const qualifiedAll = bpMeta
+                        ? bandwidthList.filter(
+                            (emp) =>
+                              emp.isActive &&
+                              emp.skills.some((s) => s.processId === bpMeta.processId)
+                          )
+                        : [];
+                      const unassignedBackups = qualifiedAll.filter(
+                        (emp) => !alreadyIds.has(emp.id)
+                      );
+                      const alreadyAssigned = qualifiedAll.filter((emp) =>
+                        alreadyIds.has(emp.id)
+                      );
+                      const orderedCandidates = [...unassignedBackups, ...alreadyAssigned];
+
+                      return (
+                        <CollapsibleSection
+                          title="Backups"
+                          badge={unassignedBackups.length}
+                          defaultOpen
+                        >
+                          <p className="text-[14px] text-[var(--text-muted)]">
+                            Add one trained person as a permanent backup for this process. Backups don&apos;t add to daily working load until needed.
+                          </p>
+
+                          {orderedCandidates.length === 0 ? (
+                            <p className="rounded-2xl bg-[var(--accent-soft)]/50 p-4 text-[15px] text-[var(--text-main)]">
+                              No trained team members available for this process.
+                            </p>
+                          ) : (
+                            <div className="space-y-2.5">
+                              {orderedCandidates.slice(0, 8).map((emp) => {
+                                const isAssigned = alreadyIds.has(emp.id);
+                                const atPrimaryLimit = emp.remainingBandwidth <= 0;
+                                return (
+                                  <div
+                                    key={emp.id}
+                                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/50 p-3.5 text-xs ${
+                                      isAssigned ? "opacity-75" : ""
+                                    }`}
+                                  >
+                                    <div className="space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-semibold text-[var(--text-main)] text-[15px]">
+                                          {emp.name}
+                                        </span>
+                                        {isAssigned ? (
+                                          <span className="rounded-full bg-[var(--priority-low-bg)] border border-[var(--priority-low-border)] px-2.5 py-0.5 text-xs font-semibold text-[var(--priority-low-text)]">
+                                            Already assigned
+                                          </span>
+                                        ) : emp.isFreeToAssign ? (
+                                          <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered-text)]">
+                                            Free to assign
+                                          </span>
+                                        ) : atPrimaryLimit ? (
+                                          <span className="rounded-full bg-[var(--status-risk-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-risk-text)]">
+                                            At primary limit
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <p className="text-[13px] text-[var(--text-muted)]">
+                                        Working load: {emp.activeWorkload}/{emp.dailyWorkloadLimit} ({emp.availablePercent}% free) · Backup for: {emp.backupCount ?? 0}
+                                        {emp.onApprovedLeave ? " · On leave today" : ""}
+                                      </p>
+                                    </div>
+
+                                    {viewMode === "MANAGER" && !isAssigned && (
+                                      <button
+                                        type="button"
+                                        disabled={assigningBackupId === emp.id}
+                                        onClick={() => void assignStandingBackup(emp.id)}
+                                        className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+                                      >
+                                        <UserCheck className="h-4 w-4" />
+                                        {assigningBackupId === emp.id
+                                          ? "Assigning..."
+                                          : "Assign as backup"}
+                                      </button>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </CollapsibleSection>
+                      );
+                    })()
+                  ) : activeItem.brandProcessId || activeItem.brandProcess?.id ? (
+                    <CollapsibleSection
+                      title="Suggested cover"
+                      badge={suggestions.length}
+                      defaultOpen
+                    >
+                      {loadingCover ? (
+                        <p className="rounded-2xl bg-[var(--accent-soft)]/50 p-4 text-[15px] text-[var(--text-muted)]">
+                          Finding qualified team members...
+                        </p>
+                      ) : suggestions.length === 0 ? (
+                        <p className="rounded-2xl bg-[var(--accent-soft)]/50 p-4 text-[15px] text-[var(--text-main)]">
+                          Everyone trained for this process is away or at full daily capacity.
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {suggestions.slice(0, 5).map((s) => {
+                            const freeUnder70 =
+                              Math.round((s.currentLoad / Math.max(1, s.dailyWorkloadLimit)) * 100) <
+                              70;
+                            return (
+                              <div
+                                key={s.employeeId}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-page)]/50 p-3.5 text-xs"
+                              >
+                                <div className="space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold text-[var(--text-main)] text-[15px]">
+                                      {s.employeeName}
+                                    </span>
+                                    {freeUnder70 && (
+                                      <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered-text)]">
+                                        Free to assign
+                                      </span>
+                                    )}
+                                    <span className="text-[var(--text-muted)]">
+                                      {s.currentLoad}/{s.dailyWorkloadLimit} → {s.projectedLoad}/
+                                      {s.dailyWorkloadLimit} load
+                                    </span>
+                                  </div>
+                                  <p className="text-[13px] text-[var(--text-muted)]">
+                                    {s.reasons.map((r) => formatHumanText(r)).join(" · ")}
+                                  </p>
+                                </div>
+
+                                {viewMode === "MANAGER" && (
+                                  <button
+                                    type="button"
+                                    disabled={applyingId === s.employeeId}
+                                    onClick={() => void applyCover(s.employeeId)}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+                                  >
+                                    <UserCheck className="h-4 w-4" />
+                                    {applyingId === s.employeeId ? "Applying..." : "Apply cover"}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </CollapsibleSection>
+                  ) : null}
+
+                  {handover && (
+                    <CollapsibleSection title="Handover" defaultOpen={false}>
+                      <HandoverCard
+                        brand={handover}
+                        canEdit={viewMode === "MANAGER"}
+                        onUpdated={() => void loadRosterSummary(monthKey)}
+                      />
+                    </CollapsibleSection>
+                  )}
                 </div>
 
-                {activeItem.brandProcessId || activeItem.brandProcess?.id ? (
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-on-slate)]">
-                      Suggested cover
-                    </h3>
-                    {loadingCover ? (
-                      <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs text-[var(--text-muted)]">
-                        Finding qualified team members...
-                      </p>
-                    ) : suggestions.length === 0 ? (
-                      <p className="rounded-2xl bg-[var(--bg-card-solid)] p-4 text-xs text-[var(--text-main)]">
-                        Everyone trained for this process is away or at full daily capacity.
-                      </p>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {suggestions.slice(0, 5).map((s) => {
-                          const freeUnder70 =
-                            Math.round((s.currentLoad / Math.max(1, s.dailyWorkloadLimit)) * 100) <
-                            70;
-                          return (
-                            <div
-                              key={s.employeeId}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card-solid)] p-3.5 text-xs shadow-xs"
-                            >
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-[var(--text-main)] text-[15px]">
-                                    {s.employeeName}
-                                  </span>
-                                  {freeUnder70 && (
-                                    <span className="rounded-full bg-[var(--status-covered-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered-text)]">
-                                      Free to assign
-                                    </span>
-                                  )}
-                                  <span className="text-[var(--text-muted)]">
-                                    {s.currentLoad}/{s.dailyWorkloadLimit} → {s.projectedLoad}/
-                                    {s.dailyWorkloadLimit} load
-                                  </span>
-                                </div>
-                                <p className="text-[13px] text-[var(--text-muted)]">{s.reasons.join(" · ")}</p>
-                              </div>
-
-                              {viewMode === "MANAGER" && (
-                                <button
-                                  type="button"
-                                  disabled={applyingId === s.employeeId}
-                                  onClick={() => void applyCover(s.employeeId)}
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
-                                >
-                                  <UserCheck className="h-4 w-4" />
-                                  {applyingId === s.employeeId ? "Applying..." : "Apply cover"}
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ) : null}
-
-                {handover && (
-                  <HandoverCard
-                    brand={handover}
-                    canEdit={viewMode === "MANAGER"}
-                    onUpdated={() => void loadRosterSummary(monthKey)}
-                  />
+                {viewMode === "MANAGER" && (
+                  <footer className="sticky bottom-0 z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-3.5 flex justify-end">
+                    <Link
+                      href="/brands"
+                      className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                    >
+                      Open Brands
+                    </Link>
+                  </footer>
                 )}
               </>
             )}

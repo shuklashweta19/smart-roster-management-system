@@ -81,11 +81,15 @@ export async function GET(req: Request) {
       }),
     ]);
 
-    const brandsMissingBackup = new Set<string>();
+    const bpBrandMap = new Map(brandProcesses.map((bp) => [bp.id, bp.brand.name]));
+    const brandsMissingBackupMap = new Map<string, number>();
     for (const bp of brandProcesses) {
       const hasBackup = bp.assignments.some((a) => a.assignmentType === "BACKUP");
       if (!hasBackup) {
-        brandsMissingBackup.add(bp.brand.name);
+        brandsMissingBackupMap.set(
+          bp.brand.name,
+          (brandsMissingBackupMap.get(bp.brand.name) ?? 0) + 1
+        );
       }
     }
 
@@ -96,7 +100,11 @@ export async function GET(req: Request) {
     const ruleWarnings = [...classified.ruleIssues].sort((a, b) =>
       formatDateISO(a.date).localeCompare(formatDateISO(b.date))
     );
-    const backupWarningsCount = classified.backupWarnings.length;
+    const backupWarningsCount = new Set(
+      classified.backupWarnings.map((c) =>
+        c.brandProcessId ? bpBrandMap.get(c.brandProcessId) ?? c.brandProcessId : c.id
+      )
+    ).size;
     const preferenceNotesCount = classified.preferenceNotes.length;
 
     const todayGapsCount = datedCoverageGaps.filter(
@@ -163,15 +171,18 @@ export async function GET(req: Request) {
             href: "/conflicts",
             tag: "Gap",
           })),
-          ...Array.from(brandsMissingBackup)
-            .sort()
+          ...Array.from(brandsMissingBackupMap.entries())
+            .sort((a, b) => a[0].localeCompare(b[0]))
             .slice(0, 4)
-            .map((brandName) => ({
+            .map(([brandName, missingCount]) => ({
               id: `nobackup-${brandName}`,
               kind: "risk" as const,
               title: `${brandName}: no backup person`,
-              subtitle: "Every required day relies on one person — assign a backup.",
-              href: "/brands?risk=1",
+              subtitle:
+                missingCount === 1
+                  ? "Add one more trained person to 1 process."
+                  : `Add one more trained person to each of the ${missingCount} processes.`,
+              href: "/conflicts",
               tag: "No backup person",
             })),
           ...ruleWarnings.slice(0, 3).map((c, idx) => ({
@@ -201,8 +212,8 @@ export async function GET(req: Request) {
       brandCount,
       pendingLeaves,
       holidaysCount,
-      atRiskBrandCount: brandsMissingBackup.size,
-      atRiskBrands: Array.from(brandsMissingBackup).sort(),
+      atRiskBrandCount: brandsMissingBackupMap.size,
+      atRiskBrands: Array.from(brandsMissingBackupMap.keys()).sort(),
       rosterStatus: rosterSummary?.status ?? null,
       todayGapsCount,
       monthGapsCount,

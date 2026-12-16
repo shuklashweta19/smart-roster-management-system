@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,7 +22,15 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { SickDayModal } from "@/components/SickDayModal";
+import { FloatingPopover } from "@/components/FloatingPopover";
+import { formatHumanText } from "@/lib/humanText";
 import { computeTeamFairnessAverage } from "@/lib/workforce";
+import {
+  AnimatedNumber,
+  AnimatedProgressBar,
+  HoverPreviewLink,
+  MagneticWrap,
+} from "@/components/MotionEffects";
 
 interface ColumnCardItem {
   id: string;
@@ -76,6 +84,7 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [sickDayOpen, setSickDayOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const quickMenuBtnRef = useRef<HTMLButtonElement>(null);
 
   const refreshDashboard = useCallback(async () => {
     if (viewMode === "EMPLOYEE") return;
@@ -153,47 +162,57 @@ export default function DashboardPage() {
 
         <div className="relative">
           <button
+            ref={quickMenuBtnRef}
             type="button"
+            aria-expanded={quickMenuOpen}
             onClick={() => setQuickMenuOpen((o) => !o)}
             className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-dark)] bg-white/10 px-4 py-2 text-[13px] font-semibold text-[var(--text-on-dark)] hover:bg-white/20"
           >
             More options
             <ChevronDown className="h-4 w-4" />
           </button>
-          {quickMenuOpen && (
-            <div className="absolute right-0 mt-2 w-56 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-2 shadow-xl z-40 text-[13px] text-[var(--text-primary)]">
-              <Link
-                href="/brands?risk=1"
-                onClick={() => setQuickMenuOpen(false)}
-                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
-              >
-                At-risk brands
-              </Link>
-              <Link
-                href="/team?action=new"
-                onClick={() => setQuickMenuOpen(false)}
-                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
-              >
-                Add team member
-              </Link>
-              <Link
-                href="/brands?action=new"
-                onClick={() => setQuickMenuOpen(false)}
-                className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
-              >
-                Add brand
-              </Link>
-            </div>
-          )}
+          <FloatingPopover
+            open={quickMenuOpen}
+            onClose={() => setQuickMenuOpen(false)}
+            anchorRef={quickMenuBtnRef}
+            align="right"
+            widthClass="w-56"
+            className="p-2 text-[13px]"
+            ariaLabel="More dashboard options"
+          >
+            <Link
+              href="/brands?risk=1"
+              onClick={() => setQuickMenuOpen(false)}
+              className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
+            >
+              At-risk brands
+            </Link>
+            <Link
+              href="/team?action=new"
+              onClick={() => setQuickMenuOpen(false)}
+              className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
+            >
+              Add team member
+            </Link>
+            <Link
+              href="/brands?action=new"
+              onClick={() => setQuickMenuOpen(false)}
+              className="block rounded-xl px-3 py-2 font-medium hover:bg-[var(--accent-soft)]"
+            >
+              Add brand
+            </Link>
+          </FloatingPopover>
         </div>
 
-        <Link
-          href="/roster"
-          className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:bg-[var(--accent-primary-hover)]"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Build this month&apos;s schedule
-        </Link>
+        <MagneticWrap>
+          <Link
+            href="/roster"
+            className="inline-flex items-center gap-2 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:bg-[var(--accent-primary-hover)]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Build this month&apos;s schedule
+          </Link>
+        </MagneticWrap>
       </div>
     );
   }, [viewMode, quickMenuOpen]);
@@ -284,20 +303,17 @@ export default function DashboardPage() {
               <span>Gaps today</span>
               <AlertCircle className="h-4 w-4 text-[var(--status-gap)]" />
             </div>
-            <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">{gapsToday}</p>
+            <p className="font-display mt-2 text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
+              <AnimatedNumber value={gapsToday} />
+            </p>
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
               {gapsToday === 0 ? "Every shift covered" : "Nobody covering"}
             </p>
           </div>
-          <div className="h-1.5 w-full bg-[var(--accent-soft)]">
-            <div
-              className="h-full"
-              style={{
-                width: gapsToday === 0 ? "100%" : `${Math.min(100, gapsToday * 25)}%`,
-                backgroundColor: gapsToday === 0 ? "var(--status-covered)" : "var(--status-gap)",
-              }}
-            />
-          </div>
+          <AnimatedProgressBar
+            percent={gapsToday === 0 ? 100 : Math.min(100, gapsToday * 25)}
+            color={gapsToday === 0 ? "var(--status-covered)" : "var(--status-gap)"}
+          />
         </Link>
 
         <Link
@@ -309,22 +325,19 @@ export default function DashboardPage() {
               <span>At-risk brands</span>
               <AlertTriangle className="h-4 w-4 text-[var(--status-risk)]" />
             </div>
-            <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">{atRiskCount}</p>
+            <p className="font-display mt-2 text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
+              <AnimatedNumber value={atRiskCount} />
+            </p>
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-              Single person, no backup
+              {atRiskCount === 0
+                ? "All brands backed up"
+                : `${atRiskCount === 1 ? "Brand" : "Brands"} without backup`}
             </p>
           </div>
-          <div className="h-1.5 w-full bg-[var(--accent-soft)]">
-            <div
-              className="h-full bg-[var(--status-risk)]"
-              style={{
-                width: `${Math.min(
-                  100,
-                  Math.round((atRiskCount / Math.max(1, data.brandCount ?? 20)) * 100)
-                )}%`,
-              }}
-            />
-          </div>
+          <AnimatedProgressBar
+            percent={Math.round((atRiskCount / Math.max(1, data.brandCount ?? 20)) * 100)}
+            color="var(--status-risk)"
+          />
         </Link>
 
         <Link
@@ -336,17 +349,17 @@ export default function DashboardPage() {
               <span>Pending leave</span>
               <CalendarOff className="h-4 w-4 text-[var(--priority-normal-text)]" />
             </div>
-            <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">{pendingLeaves}</p>
+            <p className="font-display mt-2 text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
+              <AnimatedNumber value={pendingLeaves} />
+            </p>
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
               {ma?.employeesOnLeaveToday ?? 0} away today
             </p>
           </div>
-          <div className="h-1.5 w-full bg-[var(--accent-soft)]">
-            <div
-              className="h-full bg-[var(--priority-normal-text)]"
-              style={{ width: `${Math.min(100, Math.max(10, pendingLeaves * 20))}%` }}
-            />
-          </div>
+          <AnimatedProgressBar
+            percent={Math.max(10, pendingLeaves * 20)}
+            color="var(--priority-normal-text)"
+          />
         </Link>
 
         <Link
@@ -358,33 +371,30 @@ export default function DashboardPage() {
               <span>Days covered</span>
               <ShieldCheck className="h-4 w-4 text-[var(--status-covered)]" />
             </div>
-            <p className="mt-2 text-3xl font-bold text-[var(--text-primary)]">{coveragePct}%</p>
+            <p className="font-display mt-2 text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
+              <AnimatedNumber value={coveragePct} suffix="%" />
+            </p>
             <p className="mt-1 text-[13px] text-[var(--text-muted)]">
               {(data.monthGapsCount ?? 0) === 0
                 ? (data.backupWarningsCount ?? 0) > 0
-                  ? `0 gaps · ${data.backupWarningsCount} backup warnings`
+                  ? `0 gaps · ${data.backupWarningsCount} ${
+                      data.backupWarningsCount === 1 ? "brand" : "brands"
+                    } without backup`
                   : `${ma?.freeToAssignCount ?? 0} free to assign`
-                : `${data.monthGapsCount} gap(s) in ${selectedMonth}`}
+                : `${data.monthGapsCount} ${data.monthGapsCount === 1 ? "gap" : "gaps"} in ${selectedMonth}`}
             </p>
           </div>
-          <div className="h-1.5 w-full bg-[var(--accent-soft)]">
-            <div
-              className="h-full bg-[var(--status-covered)]"
-              style={{ width: `${coveragePct}%` }}
-            />
-          </div>
+          <AnimatedProgressBar
+            percent={coveragePct}
+            color="var(--status-covered)"
+          />
         </Link>
       </section>
 
       {/* Section 2: Needs attention list */}
       <section className="surface-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="type-section-heading">Needs attention</h2>
-            <p className="type-helper mt-0.5">
-              Dated coverage gaps first, then no-backup brands and rule warnings.
-            </p>
-          </div>
+          <h2 className="type-section-heading">Needs attention</h2>
           <Link
             href="/conflicts"
             className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:bg-[var(--accent-primary-hover)]"
@@ -402,27 +412,34 @@ export default function DashboardPage() {
         ) : (
           <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)]">
             {attentionItems.slice(0, 8).map((item) => (
-              <Link
+              <div
                 key={item.id}
-                href={item.href}
                 className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-[var(--accent-soft)]/50 transition-colors"
               >
                 <div className="min-w-0 space-y-0.5">
-                  <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                    {item.title}
-                  </p>
+                  <HoverPreviewLink
+                    href={item.href}
+                    label={
+                      <span className="text-[15px] font-semibold text-[var(--text-primary)]">
+                        {item.title}
+                      </span>
+                    }
+                    previewTitle={item.title}
+                    previewDetail={item.subtitle}
+                    previewTag={item.tag}
+                  />
                   <p className="text-[13px] text-[var(--text-muted)] line-clamp-1">
                     {item.subtitle}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <Link href={item.href} className="flex items-center gap-2 shrink-0">
                   <StatusBadge
                     status={item.kind === "gap" ? "gap" : "at_risk"}
                     label={item.tag}
                   />
                   <ArrowUpRight className="h-4 w-4 text-[var(--text-muted)]" />
-                </div>
-              </Link>
+                </Link>
+              </div>
             ))}
           </div>
         )}
@@ -444,8 +461,12 @@ export default function DashboardPage() {
 
           <div className="flex items-end justify-between pt-2 border-t border-[var(--border-subtle)]">
             <div>
-              <p className="text-3xl font-bold text-[var(--text-primary)]">
-                {avgFairness !== null ? `${avgFairness} / 100` : "—"}
+              <p className="font-display text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
+                {avgFairness !== null ? (
+                  <AnimatedNumber value={avgFairness} suffix=" / 100" />
+                ) : (
+                  "—"
+                )}
               </p>
               <p className="text-[12px] font-semibold text-[var(--text-muted)]">
                 Team average for {selectedMonth}
@@ -453,7 +474,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href="/team"
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+              className="animated-link rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
             >
               See details
             </Link>
@@ -465,9 +486,6 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="type-section-heading">Recent changes</h2>
-              <p className="type-helper mt-0.5">
-                Latest schedule edits, leave decisions and alerts.
-              </p>
             </div>
             <Link
               href="/history"
@@ -490,7 +508,7 @@ export default function DashboardPage() {
                 >
                   <div className="min-w-0">
                     <p className="font-semibold text-[var(--text-primary)] line-clamp-1">
-                      {h.summary}
+                      {formatHumanText(h.summary)}
                     </p>
                     <p className="text-[12px] text-[var(--text-muted)]">
                       {h.actorName} ({h.actorRole})

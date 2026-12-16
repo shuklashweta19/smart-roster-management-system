@@ -15,14 +15,17 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PillTabs } from "@/components/PillTabs";
+import { CollapsibleSection, SidePanel } from "@/components/SidePanel";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
+import { MagneticWrap } from "@/components/MotionEffects";
 import {
   EmployeeCalendar,
   type EmployeeCalendarDayInfo,
 } from "@/components/EmployeeCalendar";
 import { LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS } from "@/lib/types";
 import { formatDateISO } from "@/lib/validators";
+import { formatHumanText } from "@/lib/humanText";
 
 interface LeaveItem {
   id: string;
@@ -123,6 +126,15 @@ export default function LeavePage() {
   });
 
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!leaveModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLeaveModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [leaveModalOpen]);
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -380,14 +392,16 @@ export default function LeavePage() {
         }
         helpAnchor="leave"
         actions={
-          <button
-            type="button"
-            onClick={openLeaveModal}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Request time off
-          </button>
+          <MagneticWrap>
+            <button
+              type="button"
+              onClick={openLeaveModal}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Request time off
+            </button>
+          </MagneticWrap>
         }
       />
 
@@ -418,27 +432,23 @@ export default function LeavePage() {
             label: "Requests",
             count: visibleLeaves.length,
             icon: CalendarOff,
-            description: "Review time-off requests and preview impact before approving.",
           },
           {
             id: "calendar",
             label: "Calendar",
             icon: CalendarDays,
-            description: "Full month tile view showing shift status and leave-safe dates.",
           },
           {
             id: "holidays",
             label: "Holidays",
             count: holidays.length,
             icon: CalendarCheck,
-            description: "Company public holidays and which brand schedules close on those days.",
           },
           {
             id: "compoffs",
             label: "Comp-offs",
             count: visibleCompOffs.length,
             icon: Award,
-            description: "Earned compensatory days off from extra holiday or off-day work.",
           },
         ]}
       />
@@ -579,113 +589,140 @@ export default function LeavePage() {
 
               {/* Side / Slide-Over Read-Only Preview Panel */}
               {previewTargetLeave && (
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label="Leave impact preview"
-                  className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
-                >
-                  <div className="h-full w-full max-w-lg overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-5">
-                    <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
-                      <div>
-                        <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
-                          Preview impact
-                        </h2>
-                        <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-                          Read-only check for {previewTargetLeave.employee.name} (
-                          {formatDateISO(previewTargetLeave.startDate)} →{" "}
-                          {formatDateISO(previewTargetLeave.endDate)})
-                        </p>
-                      </div>
+                <SidePanel
+                  title="Preview impact"
+                  subtitle={`Read-only check for ${previewTargetLeave.employee.name} (${formatDateISO(previewTargetLeave.startDate)} → ${formatDateISO(previewTargetLeave.endDate)})`}
+                  badges={
+                    simResult ? (
+                      <StatusBadge
+                        status={
+                          simResult.impactLevel === "SAFE"
+                            ? "covered"
+                            : simResult.impactLevel === "RISKY"
+                            ? "at_risk"
+                            : "gap"
+                        }
+                        label={
+                          simResult.impactLevel === "SAFE"
+                            ? "Safe"
+                            : simResult.impactLevel === "RISKY"
+                            ? "Risky"
+                            : "Blocked"
+                        }
+                      />
+                    ) : undefined
+                  }
+                  summaryFacts={[
+                    { label: "Month", value: simResult?.monthKey ?? "..." },
+                    {
+                      label: "New gaps",
+                      value: simResult ? String(simResult.newGapsCount) : "—",
+                    },
+                    {
+                      label: "Cover shifts",
+                      value: simResult ? String(simResult.coveredChanges.length) : "—",
+                    },
+                  ]}
+                  maxWidthClass="max-w-lg"
+                  onClose={() => setPreviewTargetLeave(null)}
+                  secondaryFooter={
+                    viewMode === "MANAGER" && previewTargetLeave.status === "PENDING" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void updateLeaveStatus(previewTargetLeave.id, "REJECTED");
+                          setPreviewTargetLeave(null);
+                        }}
+                        className="rounded-full border border-[var(--status-gap-border)] px-4 py-2 text-[14px] font-semibold text-[var(--status-gap-text)] hover:bg-[var(--status-gap-bg)]"
+                      >
+                        Reject
+                      </button>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => setPreviewTargetLeave(null)}
-                        aria-label="Close impact preview"
-                        className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+                        className="rounded-full border border-[var(--border-subtle)] px-4 py-2 text-[14px] font-semibold text-[var(--text-primary)]"
                       >
-                        <X className="h-5 w-5" />
+                        Close
                       </button>
-                    </div>
-
-                    {simLoading ? (
-                      <p className="py-8 text-center text-[15px] text-[var(--text-muted)]">
-                        Checking schedule impact...
-                      </p>
-                    ) : simResult ? (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between rounded-2xl bg-[var(--accent-soft)] p-4">
-                          <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                            Result ({simResult.monthKey})
-                          </span>
-                          <StatusBadge
-                            status={
-                              simResult.impactLevel === "SAFE"
-                                ? "covered"
-                                : simResult.impactLevel === "RISKY"
-                                ? "at_risk"
-                                : "gap"
-                            }
-                            label={simResult.impactLevel}
-                          />
-                        </div>
-
+                    )
+                  }
+                  primaryFooter={
+                    viewMode === "MANAGER" && previewTargetLeave.status === "PENDING" ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void updateLeaveStatus(previewTargetLeave.id, "APPROVED");
+                          setPreviewTargetLeave(null);
+                        }}
+                        className="rounded-full bg-[var(--accent-primary)] px-5 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                      >
+                        Approve request
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewTargetLeave(null)}
+                        className="rounded-full bg-[var(--accent-primary)] px-5 py-2.5 text-[14px] font-bold text-[var(--accent-primary-text)]"
+                      >
+                        Done
+                      </button>
+                    )
+                  }
+                >
+                  {simLoading ? (
+                    <p className="py-8 text-center text-[15px] text-[var(--text-muted)]">
+                      Checking schedule impact...
+                    </p>
+                  ) : simResult ? (
+                    <>
+                      <CollapsibleSection title="Overview" defaultOpen>
                         <p className="text-[15px] text-[var(--text-primary)]">
-                          {simResult.summary}
+                          {formatHumanText(simResult.summary)}
                         </p>
+                      </CollapsibleSection>
 
-                        {simResult.newGaps.length > 0 && (
-                          <div className="rounded-2xl border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] p-4 space-y-1.5 text-[13px] text-[var(--status-gap-text)]">
-                            <p className="font-semibold">New coverage gaps created:</p>
-                            {simResult.newGaps.map((g, idx) => (
-                              <p key={idx}>
-                                <strong>{g.date}:</strong> {g.explanation}
-                              </p>
-                            ))}
+                      <CollapsibleSection
+                        title="Coverage impact & cover shifts"
+                        badge={simResult.newGaps.length + simResult.coveredChanges.length}
+                        defaultOpen={false}
+                      >
+                        {simResult.newGaps.length === 0 && simResult.coveredChanges.length === 0 ? (
+                          <p className="text-[15px] text-[var(--status-covered-text)]">
+                            No coverage gaps or replacement shifts needed.
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            {simResult.newGaps.length > 0 && (
+                              <div className="rounded-2xl border border-[var(--status-gap-border)] bg-[var(--status-gap-bg)] p-4 space-y-1.5 text-[14px] text-[var(--status-gap-text)]">
+                                <p className="font-semibold">New coverage gaps created:</p>
+                                {simResult.newGaps.map((g, idx) => (
+                                  <p key={idx}>
+                                    <strong>{g.date}:</strong> {formatHumanText(g.explanation)}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+
+                            {simResult.coveredChanges.length > 0 && (
+                              <div className="rounded-2xl border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] p-4 space-y-1.5 text-[14px] text-[var(--status-risk-text)]">
+                                <p className="font-semibold">Cover reassignments needed:</p>
+                                <ul className="space-y-1">
+                                  {simResult.coveredChanges.map((ch, idx) => (
+                                    <li key={idx}>
+                                      <strong>{ch.date}:</strong> {ch.brandName} ({ch.processCode}) →{" "}
+                                      {ch.coveredBy}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
                           </div>
                         )}
-
-                        {simResult.coveredChanges.length > 0 && (
-                          <div className="rounded-2xl border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] p-4 space-y-1.5 text-[13px] text-[var(--status-risk-text)]">
-                            <p className="font-semibold">Cover reassignments needed:</p>
-                            <ul className="space-y-1">
-                              {simResult.coveredChanges.map((ch, idx) => (
-                                <li key={idx}>
-                                  <strong>{ch.date}:</strong> {ch.brandName} ({ch.processCode}) →{" "}
-                                  {ch.coveredBy}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-
-                        {viewMode === "MANAGER" && previewTargetLeave.status === "PENDING" && (
-                          <div className="flex justify-end gap-2 pt-3 border-t border-[var(--border-subtle)]">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void updateLeaveStatus(previewTargetLeave.id, "REJECTED");
-                                setPreviewTargetLeave(null);
-                              }}
-                              className="rounded-full border border-[var(--status-gap-border)] px-4 py-2 text-[13px] font-semibold text-[var(--status-gap-text)] hover:bg-[var(--status-gap-bg)]"
-                            >
-                              Reject
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void updateLeaveStatus(previewTargetLeave.id, "APPROVED");
-                                setPreviewTargetLeave(null);
-                              }}
-                              className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-                            >
-                              Approve request
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
+                      </CollapsibleSection>
+                    </>
+                  ) : null}
+                </SidePanel>
               )}
             </div>
           )}
@@ -841,7 +878,13 @@ export default function LeavePage() {
                                   ? "info"
                                   : "gap"
                             }
-                            label={co.status}
+                            label={
+                              co.status === "AVAILABLE"
+                                ? "Available"
+                                : co.status === "USED"
+                                ? "Used"
+                                : "Expired"
+                            }
                           />
                         </td>
                       </tr>
@@ -952,6 +995,9 @@ export default function LeavePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="leave-dialog-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLeaveModalOpen(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
         >
           <form

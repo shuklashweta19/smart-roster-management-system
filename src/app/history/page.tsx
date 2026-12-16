@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { History, Clock, RotateCcw, X } from "lucide-react";
+import { History, Clock, RotateCcw, X, ChevronDown, ChevronRight, Layers } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
+import { formatHumanText } from "@/lib/humanText";
 
 interface HistoryEntry {
   id: string;
@@ -48,10 +49,23 @@ function humanActionLabel(type: string) {
   }
 }
 
+function formatMonthOption(ym: string) {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  return `${label} (${ym})`;
+}
+
 export default function HistoryPage() {
-  const { viewMode } = useViewMode();
+  const { viewMode, selectedMonth } = useViewMode();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [monthFilter, setMonthFilter] = useState("");
+  const [knownMonths, setKnownMonths] = useState<string[]>([]);
+  const [expandedBuildGroups, setExpandedBuildGroups] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -65,6 +79,16 @@ export default function HistoryPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not load history.");
       setEntries(json);
+      if (Array.isArray(json)) {
+        const discovered = json
+          .map((e: HistoryEntry) => e.rosterMonth?.monthKey)
+          .filter((v): v is string => Boolean(v));
+        if (discovered.length > 0) {
+          setKnownMonths((prev) =>
+            Array.from(new Set([...prev, ...discovered])).sort().reverse()
+          );
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load history.");
     } finally {
@@ -81,6 +105,14 @@ export default function HistoryPage() {
         if (!active) return;
         if (Array.isArray(json)) {
           setEntries(json);
+          const discovered = json
+            .map((e: HistoryEntry) => e.rosterMonth?.monthKey)
+            .filter((v): v is string => Boolean(v));
+          if (discovered.length > 0) {
+            setKnownMonths((prev) =>
+              Array.from(new Set([...prev, ...discovered])).sort().reverse()
+            );
+          }
         } else {
           setError(json.error ?? "Could not load history.");
         }
@@ -111,8 +143,11 @@ export default function HistoryPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not undo change.");
+      const count = Number(json.totalConflicts ?? 0);
       setFeedback(
-        `Change undone and ${json.monthKey} re-checked (${json.totalConflicts} item(s) need attention).`
+        `Change undone and ${json.monthKey} re-checked (${count} ${
+          count === 1 ? "item needs" : "items need"
+        } attention).`
       );
       await loadHistory(monthFilter);
     } catch (err) {
@@ -121,6 +156,48 @@ export default function HistoryPage() {
       setUndoingId(null);
     }
   };
+
+  const monthOptions = useMemo(
+    () =>
+      Array.from(new Set([selectedMonth, ...knownMonths].filter(Boolean)))
+        .sort()
+        .reverse(),
+    [selectedMonth, knownMonths]
+  );
+
+  // Group repeated older "Schedule built" (GENERATE_ROSTER) runs cleanly while keeping the newest one visible
+  const timelineBlocks = useMemo(() => {
+    const seenLatestBuildMonths = new Set<string>();
+    const blocks: Array<
+      | { type: "single"; entry: HistoryEntry }
+      | { type: "build_group"; id: string; monthKey: string; items: HistoryEntry[] }
+    > = [];
+
+    for (const entry of entries) {
+      if (entry.actionType === "GENERATE_ROSTER") {
+        const mKey = entry.rosterMonth?.monthKey ?? "Schedule";
+        if (!seenLatestBuildMonths.has(mKey)) {
+          seenLatestBuildMonths.add(mKey);
+          blocks.push({ type: "single", entry });
+        } else {
+          const prev = blocks[blocks.length - 1];
+          if (prev && prev.type === "build_group" && prev.monthKey === mKey) {
+            prev.items.push(entry);
+          } else {
+            blocks.push({
+              type: "build_group",
+              id: `grp-${entry.id}`,
+              monthKey: mKey,
+              items: [entry],
+            });
+          }
+        }
+      } else {
+        blocks.push({ type: "single", entry });
+      }
+    }
+    return blocks;
+  }, [entries]);
 
   const latestReversible = entries.find(
     (entry) =>
@@ -168,14 +245,23 @@ export default function HistoryPage() {
                 {undoingId === latestReversible.id ? "Undoing..." : "Undo last change"}
               </button>
             )}
-            <input
+            <label htmlFor="history-month" className="visually-hidden">
+              Filter by month
+            </label>
+            <select
               id="history-month"
-              type="month"
-              aria-label="Filter month"
+              aria-label="Filter by month"
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
-              className="rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-[13px] font-semibold text-white"
-            />
+              className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white [&>option]:text-zinc-900"
+            >
+              <option value="">Filter by month: All months</option>
+              {monthOptions.map((m) => (
+                <option key={m} value={m}>
+                  {formatMonthOption(m)}
+                </option>
+              ))}
+            </select>
             {monthFilter && (
               <button
                 type="button"
@@ -236,7 +322,75 @@ export default function HistoryPage() {
         </div>
       ) : (
         <ol className="space-y-3">
-          {entries.map((entry) => {
+          {timelineBlocks.map((block) => {
+            if (block.type === "build_group") {
+              const isOpen = Boolean(expandedBuildGroups[block.id]);
+              return (
+                <li
+                  key={block.id}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-white/80 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() =>
+                      setExpandedBuildGroups((prev) => ({
+                        ...prev,
+                        [block.id]: !prev[block.id],
+                      }))
+                    }
+                    className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-[var(--accent-soft)]/50 transition-colors"
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                      <Layers className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {block.items.length} earlier schedule{" "}
+                        {block.items.length === 1 ? "build" : "builds"}
+                      </span>
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--text-main)]">
+                        {block.monthKey}
+                      </span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
+                      {isOpen ? "Hide" : "Show"}
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
+                    </span>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-[var(--border-subtle)] divide-y divide-[var(--border-subtle)]">
+                      {block.items.map((entry) => (
+                        <div key={entry.id} className="px-5 py-3.5 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[var(--text-muted)]">
+                              {entry.actorName} ({entry.actorRole})
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-zinc-500">
+                              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                              {new Date(entry.createdAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="text-sm font-semibold text-zinc-900">
+                            {formatHumanText(entry.summary)}
+                          </p>
+                          {entry.reason && (
+                            <p className="text-xs text-zinc-600">
+                              Reason: {formatHumanText(entry.reason)}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            }
+
+            const entry = block.entry;
             const isReversible =
               viewMode === "MANAGER" &&
               Boolean(entry.beforeSnapshot) &&
@@ -290,10 +444,12 @@ export default function HistoryPage() {
                     </span>
                   </div>
                 </div>
-                <p className="mt-2.5 text-sm font-bold text-zinc-900">{entry.summary}</p>
+                <p className="mt-2.5 text-sm font-bold text-zinc-900">
+                  {formatHumanText(entry.summary)}
+                </p>
                 {entry.reason && (
                   <p className="mt-1 text-xs text-zinc-600">
-                    Reason: {entry.reason}
+                    Reason: {formatHumanText(entry.reason)}
                   </p>
                 )}
               </li>

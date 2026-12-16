@@ -104,6 +104,15 @@ export function AddBrandWizard({
     };
   }, [open, processes]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const enabledList = processes.filter((p) => selectedProcesses[p.id]?.enabled);
@@ -160,6 +169,9 @@ export function AddBrandWizard({
       role="dialog"
       aria-modal="true"
       aria-label="Add brand wizard"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-4 border-b border-[var(--border-subtle)]">

@@ -36,22 +36,22 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
   - Detects and explains in plain English: `NO_ONE_AVAILABLE`, `UNDERSTAFFED`, `EXCESS_WORKLOAD`, `LEAVE_CLASH`, `WEEKLY_OFF_VIOLATION`, `PREFERENCE_BROKEN`, and `NO_BACKUP_RISK`.
   - **Ranked Backup Suggestions** with score breakdowns and one-click replacement apply.
 - **Roster Grid, 5 Views, Editing & Transactional Undo (`/roster`, `/history`)**:
-  - Sticky monthly grid (employees × dates) with short codes (`W`, `WO`, `L`, `H`, `CO`) and legend.
-  - **5 Views**: Company, Pod, Brand, Process, and Employee, plus filters for Month, Pod, Brand, Process, and Employee.
+  - Sticky monthly grid (employees × dates) with quiet working-day indicators, clear status badges for exceptions (`Day off`, `Leave`, `Holiday`, `Comp-off`, `Gap`, `Rule issue`), and a compact `Key` popover.
+  - **5 Views**: Company, Pod, Brand, Process, and Employee (large day-tile monthly calendar with click-day inspector), plus a `Filters` panel (Pod, Brand, Process, Employee) and `More` menu (`Publish schedule` / `Reopen draft`, `Check rules again`, Month/Week/Day view span).
   - Manual cell editing with instant re-validation and before/after snapshot logging.
   - **Draft / Published** states: `PUBLISHED` rosters lock manual edits, regeneration, and automatic repairs until reopened as `DRAFT`.
   - **Targeted Repair**: Approving/cancelling leaves or changing availability/holidays/brand rules automatically repairs only affected dates on `DRAFT` rosters while preserving unaffected dates and `isManualOverride` edits.
-  - **Change History with Transactional Undo**: Reverts edits, replacements, sick days, and publish/reopen actions inside a database transaction and immediately re-validates.
-- **Manager / Employee View Switcher & Built-In Help (`/help`)**:
-  - Header user-menu toggle switches between **Manager View** (Dashboard, Roster, Needs attention, Leave & time off, Team, Brands, History, Help) and **Employee View** (**My Schedule** `/roster`, **Leave & time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls).
-  - Sticky monthly roster grid supports Company, Pod, Brand, Process, and Employee day-tile views across Draft and Published states.
+  - **Change History with Transactional Undo (`/history`)**: Month filter, grouped older schedule builds, and transactional Undo reverting edits, replacements, sick days, and publish/reopen actions with immediate re-validation.
+- **Navigation, View Switcher & Help Guide (`/help`)**:
+  - Clean 7-item manager workspace menu (**Dashboard**, **Roster**, **Needs attention**, **Leave and time off**, **Team**, **Brands**, **History**) plus the searchable **Help** guide (`/help` and contextual `?` links).
+  - Header **View as** switcher toggles between **Manager View** and **Employee View** (**My Schedule** `/roster`, **Leave and time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls).
 
 ---
 
 ## 2. Technology Stack & Architecture
 
 - **Framework**: Next.js 16 (App Router, TypeScript)
-- **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`), `Inter` font (`next/font/google`), `lucide-react` icons
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`), `Plus Jakarta Sans` + `Inter` fonts (`next/font/google`), `lucide-react` icons
 - **Database & ORM**: PostgreSQL (Supabase) + Prisma ORM v6
 - **Testing**: Vitest
 - **Deployment**: Vercel (serverless Next.js) + Supabase (PostgreSQL + PgBouncer pooling)
@@ -73,8 +73,9 @@ src/
     roster/                # Monthly roster grid (5 views, day tiles & cell editor) / Employee My Schedule
     team/                  # Employees, bandwidth, fairness, pods, pod leads & skills UI
     page.tsx               # Manager operations dashboard (Employees redirect to /roster)
-  components/              # AppShell, ViewModeContext, PillTabs, EmployeeCalendar, EmployeeProfileDrawer, AddBrandWizard, RosterCellModal, HandoverCard, SickDayModal
+  components/              # AppShell, FloatingPopover, SidePanel, ViewModeContext, PillTabs, EmployeeCalendar, EmployeeProfileDrawer, AddBrandWizard, RosterCellModal, RosterStatusPill, HandoverCard, SickDayModal, MotionEffects
   lib/
+    humanText.ts           # Display formatting helpers for plain-English plurals & labels
     prisma.ts              # Singleton PrismaClient + automatic Supabase pooler guard
     workforce.ts           # Bandwidth, brand status, fairness & conflict classification helpers
     validators.ts          # Shared pure validation helpers
@@ -233,71 +234,32 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
 
 ---
 
-## 9. Testing & Demo Walkthrough
+## 9. Testing & Verification Flow
 
 Run automated checks locally:
 ```bash
-npm test       # Runs Vitest unit tests for validators & scheduler
+npm test       # Runs Vitest unit tests for validators, workforce & scheduler
 npm run lint   # Runs ESLint
 npm run build  # Runs prisma generate && next build --webpack
 ```
 
-### Quick Demo Flow
+### Core Flows to Verify
 1. **Dashboard (`/`)**: View gaps today, at-risk brands, pending leave count, days covered, Needs attention, team Fairness score, and recent changes (or trigger **Mark sick**).
-2. **Team (`/team`)**: Browse 32 employees across 4 pods, search/filter by availability, inspect weekly-off patterns, workload limits, and process skills.
-3. **Brands (`/brands`)**: Filter by *At-risk brands*, update explicit account **Priority** & **Status**, expand any brand to inspect calendars, overrides, one-click free-to-assign backups, and handover notes.
-4. **Needs attention (`/conflicts`) & Roster (`/roster`)**: Generate `2026-12`, switch between **Company / Pod / Brand / Process / Employee** views, apply ranked backup cover in one click, edit cells with instant re-validation, and toggle **Publish Schedule / Reopen Draft**.
-5. **Leave (`/leave`) & History (`/history`)**: Click **Preview impact** on a pending leave before approving to run the read-only What-If simulator, inspect transactional Undo in `/history`, and switch to **Employee View** from the header user menu to test **My Schedule** (`/roster`).
+2. **Team (`/team`)**: Browse 32 employees across 4 pods, search/filter by availability, inspect weekly-off patterns, workload limits, Working load vs. Backup count, and process skills.
+3. **Brands (`/brands`)**: Filter by *At-risk brands*, update Priority & Status, open any brand drawer to inspect calendars, overrides, one-click free-to-assign backups, and handover notes, or launch the 4-step **Add brand** wizard.
+4. **Needs attention (`/conflicts`) & Roster (`/roster`)**: Build a schedule for `2026-12`, switch between **Company / Pod / Brand / Process / Employee** views, apply ranked backup cover in one click, edit cells with instant re-validation, and toggle **Publish schedule / Reopen draft** from **More**.
+5. **Leave (`/leave`) & History (`/history`)**: Click **Preview impact** on a pending leave before approving to run the read-only impact simulator, check month-filtered grouped updates and transactional Undo in `/history`, and switch via **View as** in the header to test Employee **My Schedule** (`/roster`).
 
 ---
 
-## 10. Tell Us How You Think (Draft Answers)
+## 10. Tell Us How You Think
 
-> *Draft responses grounded in the current implementation — ready for your personal review and edits.*
-
-### 1. How did you model employees, brands, processes, pods, and their relationships?
-- **Pods & Leads (`Pod`, `Employee`)**: A `Pod` groups `Employee`s (`podId`) and `Brand`s (`podId`), with a unique `leadId` on `Pod` so an employee can lead at most one pod and cannot be deactivated or moved out of their pod while leading it.
-- **Processes & Qualifications (`Process`, `EmployeeProcessSkill`)**: `Process` stores operational queues (`CS`, `ACC`, `RETENTION`, `NDR`, plus custom processes) and `defaultWorkloadWeight`. `EmployeeProcessSkill` explicitly maps which employees are qualified for which processes (`TRAINED`, `EXPERT`, `LEAD`), preventing unqualified primary/backup assignments.
-- **Brand × Process Configuration (`Brand`, `BrandProcess`, `BrandProcessOverride`, `BrandProcessAssignment`)**: Each `BrandProcess` joins one `Brand` and one `Process`, holding its own `calendarType`, `minStaff`, and `workloadWeight`, plus optional date-specific `BrandProcessOverride` rows. `BrandProcessAssignment` links employees as `PRIMARY` or prioritized `BACKUP` (unique per `[brandProcessId, employeeId]`).
-- **Roster Separation (`RosterDayStatus` vs. `RosterBrandAssignment`)**: Daily employee availability status (`W`, `WO`, `L`, `H`, `CO`) is stored separately from daily brand-process coverage (`RosterBrandAssignment`), making it clean to schedule an employee across multiple brands/processes on a single `W` day and sum their total daily workload across all assignments.
-
-### 2. How does your system generate a roster and determine whether it satisfies the required constraints?
-- **Deterministic Generation (`generateRosterPlan` in `src/lib/scheduler/solver.ts`)**:
-  1. Locks all `APPROVED` leave dates (`L`, or `CO` for comp-off leaves) so they are never scheduled as `W`.
-  2. Plans target weekly-off days (`WO`) per week using each employee's `weeklyOffMode` (`FIXED`, `PREFERRED`, `ROTATIONAL`), `weeklyOffCount`, and `preferredOffDays`, favoring days when their primary brands are closed.
-  3. Iterates date-by-date across open brand-processes (scarcity-first) and assigns qualified staff within `dailyWorkloadLimit` in strict tiers: **Primary → Named Backup → Same-Pod Specialist → Cross-Pod Specialist**. If coverage is still short, **Pass B** relocates a candidate's non-locked `WO` to an idle day in the same week (`coverage > preference`) while preserving `>= 1 WO/week`.
-  4. Marks idle staff on non-optional public holidays as `H`, and issues deduplicated `CompOff` credits (`earnedDate` + 90-day `expiresAt`) when someone works on a public holiday.
-- **Constraint Verification (`validateRosterPlan` in `src/lib/scheduler/validator.ts`)**: Re-checks every `(brandProcess, date)` and `(employee, date)` against all hard rules (approved leaves, coverage minimums, cross-brand workload limits, `>= 1 WO` per full week) and soft rules (preferred off days, named backup presence), emitting `RosterConflict` rows with plain-English explanations.
-
-### 3. How does your system handle single-resource brands vs. multi-employee brands?
-- Modeling rules at the **`BrandProcess` granularity** handles both patterns uniformly without special-case code:
-  - A **single-resource brand** (16 of the 20 seeded brands) simply has the same employee assigned as `PRIMARY` across all 4 `BrandProcess` rows (`CS`, `ACC`, `RETENTION`, `NDR`), with `workloadWeight: 1` each (`4` units total against their `dailyWorkloadLimit`).
-  - A **multi-employee brand** (4 of the 20 seeded brands) assigns different specialists to different `BrandProcess` rows (e.g., one on `CS` + `ACC`, another on `RETENTION` + `NDR`), or assigns multiple primaries with `minStaff >= 2` when a process like `CS` is shared.
-- Because workload is summed across all `RosterBrandAssignment` rows for an employee on each date, both single-person and shared-process setups are validated identically.
-
-### 4. What happens when an employee manages all processes for a brand but is unavailable on a required working day?
-- During monthly generation, targeted repair, or **One-Tap Sick Day** (`POST /api/sick-day`):
-  - The absent employee's day is locked as `L` (or `CO`/`WO`) and their brand-process slots for that day become open.
-  - Each open `BrandProcess` (resolved against its calendar, public holidays, and overrides) searches for eligible qualified cover in tier order: **Named Backups → Same-Pod Qualified Specialists → Cross-Pod Qualified Specialists**, checking `EmployeeProcessSkill`, `dailyWorkloadLimit`, leave status, and `>= 1 WO/week`.
-  - Different processes of the same brand can be covered by different specialists if no single person has 4 units of spare daily capacity.
-  - If the brand has no named backup (`NO_BACKUP_RISK`), the Risk Dashboard and conflict validator warn about the single-point dependency; if no qualified specialist has spare capacity, the unfilled slot is flagged as `NO_ONE_AVAILABLE` (`GAP`) rather than hidden.
-
-### 5. How does your system handle conflicting requirements or insufficient staffing?
-- **Priority hierarchy**: Hard constraints (`APPROVED` leaves, process qualification, `dailyWorkloadLimit`, and `>= 1 WO/week`) are never silently violated. Soft constraints (`preferredOffDays`, fair rotation) yield to coverage when a candidate's `WO` can be safely moved within the same week, and `PREFERENCE_BROKEN` (`INFO`) is logged.
-- **Transparent gap reporting**: When staffing is genuinely insufficient (e.g., `minStaffOverride = 10` on a sale day or overlapping leaves with no qualified backup capacity), the solver fills as many slots as allowed and leaves the remainder uncovered, and `validateRosterPlan` records `NO_ONE_AVAILABLE` or `UNDERSTAFFED` (`GAP`) with a plain-English explanation.
-- **Actionable resolution**: Managers can inspect conflicts on `/conflicts`, open **Find Cover** to see ranked eligible replacements (with score reasons and brand handover cards), and apply cover in one click—or manually adjust cells in `/roster` with instant re-validation.
-
-### 6. Which parts are automated vs. human-controlled, and why?
-- **Automated (deterministic engine)**: Monthly schedule generation, calendar/holiday/override resolution, cross-brand workload and weekly-off validation, plain-English conflict detection, ranked backup scoring, targeted repair of affected dates on leave/rule changes, and comp-off earning/expiry tracking. Automating these keeps calculations repeatable, fast, and auditable.
-- **Human-controlled (manager & employee judgment)**: Defining pod leads and skills, editing brand handover notes, approving or rejecting leave requests (supported by the read-only What-If simulator), publishing/reopening rosters (`DRAFT` vs. `PUBLISHED`), making manual cell overrides (`isManualOverride = true` preserved during repairs), confirming sick-day cover choices, and triggering transactional Undo in `/history`. Human sign-off ensures business context, client sensitivity, and accountability stay with the team.
-
-### 7. If the company doubled its team and brand count, what would you change?
-- **Database & Query Scaling**: At ~64 employees × 31 days (~2,000 day cells and ~4,800 assignments/month), Postgres handles queries easily, but I would move `RosterDayStatus` and `RosterBrandAssignment` writes into bulk SQL/copy batches, paginate `/api/employees`, `/api/brands`, and `/api/history`, and index `RosterConflict(rosterMonthId, severity, date)`.
-- **Scheduler Execution**: Run monthly generation as an async background job or queue (storing job status) instead of a synchronous Vercel HTTP request so larger months never risk serverless function timeouts, and virtualize the `/roster` grid rows/columns in the browser so rendering stays smooth.
-- **Access & Pod Delegation**: Add real authentication (e.g., Supabase Auth) with role-based permissions so Pod Leads can manage, approve leaves, and resolve conflicts scoped to their own pod without waiting on a single central manager.
-
-### 8. If you had one additional week, what would you improve first?
-1. **Authentication & Role-Based Access Control**: Replace the demo Manager/Employee switcher with real user accounts and Pod Lead scoping so employees only submit their own leaves and managers/pod leads have enforced permissions.
-2. **Webhook Alerts & Handover Delivery**: Send Slack/email alerts when a brand becomes `NO_ONE_AVAILABLE`, a leave is approved/rejected, or a cover operator is assigned a handover card.
-3. **End-to-End Browser Tests & Multi-Month Continuity**: Add Playwright tests for critical UI flows (cell editing, What-If simulation, sick-day confirmation, Undo) and extend `groupDatesIntoWeeks` across month boundaries so week-long off-day checks seamlessly span the last days of one month into the first days of the next.
+1. How did you model employees, brands, processes, pods, and their relationships?
+2. How does your system generate a roster and determine whether it satisfies the required constraints?
+3. How does your system handle single-resource brands vs. multi-employee brands?
+4. What happens when an employee manages all processes for a brand but is unavailable on a required working day?
+5. How does your system handle conflicting requirements or insufficient staffing?
+6. Which parts are automated vs. human-controlled, and why?
+7. If the company doubled its team and brand count, what would you change?
+8. If you had one additional week, what would you improve first?
 

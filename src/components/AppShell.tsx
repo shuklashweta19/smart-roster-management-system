@@ -19,9 +19,16 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  History,
 } from "lucide-react";
 import { useViewMode } from "./ViewModeContext";
 import { usePageHeader } from "./PageHeaderContext";
+import {
+  HoverPreviewLink,
+  useIsTouchDevice,
+  useReducedMotion,
+} from "./MotionEffects";
+import { FloatingPopover } from "./FloatingPopover";
 
 interface NavItem {
   href: string;
@@ -38,6 +45,7 @@ const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { href: "/leave", label: "Leave and time off", icon: CalendarOff },
   { href: "/team", label: "Team", icon: Users, managerOnly: true },
   { href: "/brands", label: "Brands", employeeLabel: "My Brands", icon: Store },
+  { href: "/history", label: "History", icon: History, managerOnly: true },
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
@@ -108,14 +116,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuButtonRef = useRef<HTMLButtonElement>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResults | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchAnchorRef = useRef<HTMLDivElement>(null);
 
   const [attentionCount, setAttentionCount] = useState(0);
+  const headerGlowRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const isTouch = useIsTouchDevice();
+
+  useEffect(() => {
+    if (reducedMotion || isTouch) return;
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        const offset = Math.min(28, window.scrollY * 0.14);
+        if (headerGlowRef.current) {
+          headerGlowRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+        }
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }, [reducedMotion, isTouch]);
 
   const {
     viewMode,
@@ -149,19 +181,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (e.key === "Escape") {
         setSearchOpen(false);
         setUserMenuOpen(false);
-      }
-    };
-    const onPointerDown = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setUserMenuOpen(false);
+        setMobileOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onPointerDown);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   useEffect(() => {
@@ -412,8 +436,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Column: Charcoal Header Band (#26282C) holding Top Bar, Title & Filters */}
       <div className="flex flex-1 flex-col min-w-0">
-        <div className="bg-[var(--bg-dark)] text-[var(--text-on-dark)] px-4 pt-4 pb-14 sm:px-8 border-b border-[var(--border-dark)]">
-          <div className="mx-auto w-full max-w-[1440px] space-y-4">
+        <div className="header-band-dark text-[var(--text-on-dark)] px-4 pt-5 pb-14 sm:px-8 border-b border-[var(--border-dark)] relative z-20">
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <div
+              ref={headerGlowRef}
+              className="pointer-events-none absolute -top-20 right-10 h-64 w-64 rounded-full bg-[var(--accent-primary)]/10 blur-3xl"
+              style={{ willChange: "transform" }}
+            />
+          </div>
+          <div className="relative z-10 mx-auto w-full max-w-[1440px] space-y-4">
             {/* Top Utility Row: Mobile menu + Title + Pill Search + ? Help + Notifications + Switcher */}
             <header className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
@@ -428,19 +459,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2.5">
-                    <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-[var(--text-on-dark)] leading-tight">
+                    <h1 className="font-display text-[30px] sm:text-[36px] font-extrabold tracking-tight text-[var(--text-on-dark)] leading-tight">
                       {activeTitle}
                     </h1>
-                    <Link
+                    <HoverPreviewLink
                       href={helpHref}
-                      title={`Help guide for ${activeTitle}`}
-                      aria-label={`Open help guide for ${activeTitle}`}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-text)] hover:border-transparent transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-                    >
-                      ?
-                    </Link>
+                      label={
+                        <span
+                          aria-label={`Open help guide for ${activeTitle}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-dark)] bg-white/10 text-xs font-semibold text-[var(--text-on-dark)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-text)] hover:border-transparent transition-colors"
+                        >
+                          ?
+                        </span>
+                      }
+                      previewTitle={`Help: ${activeTitle}`}
+                      previewDetail={`Open step-by-step instructions and glossary for ${activeTitle}.`}
+                      previewTag="Guide"
+                    />
                   </div>
-                  <p className="mt-1 text-[16px] text-[var(--text-on-dark-muted)] truncate">
+                  <p className="mt-1 text-[16px] text-[var(--text-on-dark-muted)]">
                     {activeSubtitle}
                   </p>
                 </div>
@@ -448,7 +485,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 {/* Single Small Global Search Field */}
-                <div className="relative w-48 sm:w-56">
+                <div ref={searchAnchorRef} className="relative w-48 sm:w-56">
                   <Search
                     className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-on-dark-muted)]"
                     aria-hidden="true"
@@ -478,91 +515,102 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </button>
                   )}
 
-                  {searchOpen && searchResults && searchQuery.trim() && (
-                    <div className="absolute left-0 right-0 mt-2 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-4 shadow-xl text-[var(--text-primary)] z-50 max-h-96 overflow-y-auto">
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]">
-                        <span className="text-xs font-medium text-[var(--text-muted)]">
-                          Matches for &ldquo;{searchQuery}&rdquo;
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSearchOpen(false)}
-                          className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                        >
-                          Close
-                        </button>
-                      </div>
-                      {searchResults.employees.length === 0 &&
-                      searchResults.brands.length === 0 ? (
-                        <p className="py-4 text-center text-sm text-[var(--text-muted)]">
-                          Nothing matched. Try a person&apos;s name or brand name.
-                        </p>
-                      ) : (
-                        <div className="space-y-3 text-sm">
-                          {searchResults.employees.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                                Team
-                              </p>
-                              {searchResults.employees.map((emp) => (
-                                <Link
-                                  key={emp.id}
-                                  href={`/team?employeeId=${emp.id}`}
-                                  onClick={() => {
-                                    setSearchOpen(false);
-                                    setSearchQuery("");
-                                  }}
-                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
-                                >
-                                  <span className="font-medium text-[var(--text-primary)]">
-                                    {emp.name}{" "}
-                                    {emp.employeeCode && (
-                                      <span className="text-xs text-[var(--text-muted)]">
-                                        ({emp.employeeCode})
-                                      </span>
-                                    )}
-                                  </span>
-                                  <span className="text-xs text-[var(--text-muted)]">
-                                    {emp.pod?.name ?? emp.roleTitle}
-                                  </span>
-                                </Link>
-                              ))}
-                            </div>
-                          )}
-                          {searchResults.brands.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                                Brands
-                              </p>
-                              {searchResults.brands.map((b) => (
-                                <Link
-                                  key={b.id}
-                                  href="/brands"
-                                  onClick={() => {
-                                    setSearchOpen(false);
-                                    setSearchQuery("");
-                                  }}
-                                  className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
-                                >
-                                  <span className="font-medium text-[var(--text-primary)]">
-                                    {b.name}
-                                  </span>
-                                  <span className="text-xs text-[var(--text-muted)]">
-                                    {b.pod?.name ?? "No pod"}
-                                  </span>
-                                </Link>
-                              ))}
-                            </div>
-                          )}
+                  <FloatingPopover
+                    open={Boolean(searchOpen && searchResults && searchQuery.trim())}
+                    onClose={() => setSearchOpen(false)}
+                    anchorRef={searchAnchorRef}
+                    align="right"
+                    widthClass="w-72 sm:w-80"
+                    className="p-4 max-h-96"
+                    ariaLabel="Global search results"
+                  >
+                    {searchResults && (
+                      <>
+                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--border-subtle)]">
+                          <span className="text-xs font-medium text-[var(--text-muted)]">
+                            Matches for &ldquo;{searchQuery}&rdquo;
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSearchOpen(false)}
+                            className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          >
+                            Close
+                          </button>
                         </div>
-                      )}
-                    </div>
-                  )}
+                        {searchResults.employees.length === 0 &&
+                        searchResults.brands.length === 0 ? (
+                          <p className="py-4 text-center text-sm text-[var(--text-muted)]">
+                            Nothing matched. Try a person&apos;s name or brand name.
+                          </p>
+                        ) : (
+                          <div className="space-y-3 text-sm">
+                            {searchResults.employees.length > 0 && (
+                              <div>
+                                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                  Team
+                                </p>
+                                {searchResults.employees.map((emp) => (
+                                  <Link
+                                    key={emp.id}
+                                    href={`/team?employeeId=${emp.id}`}
+                                    onClick={() => {
+                                      setSearchOpen(false);
+                                      setSearchQuery("");
+                                    }}
+                                    className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
+                                  >
+                                    <span className="font-medium text-[var(--text-primary)]">
+                                      {emp.name}{" "}
+                                      {emp.employeeCode && (
+                                        <span className="text-xs text-[var(--text-muted)]">
+                                          ({emp.employeeCode})
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-xs text-[var(--text-muted)]">
+                                      {emp.pod?.name ?? emp.roleTitle}
+                                    </span>
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                            {searchResults.brands.length > 0 && (
+                              <div>
+                                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
+                                  Brands
+                                </p>
+                                {searchResults.brands.map((b) => (
+                                  <Link
+                                    key={b.id}
+                                    href="/brands"
+                                    onClick={() => {
+                                      setSearchOpen(false);
+                                      setSearchQuery("");
+                                    }}
+                                    className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
+                                  >
+                                    <span className="font-medium text-[var(--text-primary)]">
+                                      {b.name}
+                                    </span>
+                                    <span className="text-xs text-[var(--text-muted)]">
+                                      {b.pod?.name ?? "No pod"}
+                                    </span>
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </FloatingPopover>
                 </div>
 
                 {/* Header User Menu: View Switcher + Acting Person Picker */}
-                <div className="relative" ref={userMenuRef}>
+                <div className="relative">
                   <button
+                    ref={userMenuButtonRef}
                     type="button"
                     aria-haspopup="dialog"
                     aria-expanded={userMenuOpen}
@@ -581,74 +629,76 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
                   </button>
 
-                  {userMenuOpen && (
-                    <div
-                      role="dialog"
-                      aria-label="Switch view mode and person"
-                      className="absolute right-0 mt-2 w-72 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-4 shadow-xl text-[var(--text-primary)] z-50 space-y-4"
-                    >
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                          View as
-                        </p>
-                        <div
-                          role="group"
-                          aria-label="View mode switcher"
-                          className="grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-page)] p-1 border border-[var(--border-subtle)]"
+                  <FloatingPopover
+                    open={userMenuOpen}
+                    onClose={() => setUserMenuOpen(false)}
+                    anchorRef={userMenuButtonRef}
+                    align="right"
+                    widthClass="w-72"
+                    className="p-4 space-y-4"
+                    ariaLabel="Switch view mode and person"
+                  >
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        View as
+                      </p>
+                      <div
+                        role="group"
+                        aria-label="View mode switcher"
+                        className="grid grid-cols-2 gap-1.5 rounded-full bg-[var(--bg-page)] p-1 border border-[var(--border-subtle)]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("MANAGER")}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            viewMode === "MANAGER"
+                              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
                         >
-                          <button
-                            type="button"
-                            onClick={() => setViewMode("MANAGER")}
-                            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                              viewMode === "MANAGER"
-                                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                            }`}
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Manager</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setViewMode("EMPLOYEE")}
-                            className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                              viewMode === "EMPLOYEE"
-                                ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                                : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                            }`}
-                          >
-                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Employee</span>
-                          </button>
-                        </div>
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Manager</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode("EMPLOYEE")}
+                          className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            viewMode === "EMPLOYEE"
+                              ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                              : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Employee</span>
+                        </button>
                       </div>
-
-                      {viewMode === "EMPLOYEE" && employees.length > 0 && (
-                        <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
-                          <label
-                            htmlFor="header-acting-employee"
-                            className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
-                          >
-                            Acting person
-                          </label>
-                          <select
-                            id="header-acting-employee"
-                            aria-label="Acting employee account"
-                            value={selectedEmployeeId}
-                            onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]"
-                          >
-                            {employees.map((emp) => (
-                              <option key={emp.id} value={emp.id}>
-                                {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
-                                {emp.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
                     </div>
-                  )}
+
+                    {viewMode === "EMPLOYEE" && employees.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-[var(--border-subtle)]">
+                        <label
+                          htmlFor="header-acting-employee"
+                          className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                        >
+                          Acting person
+                        </label>
+                        <select
+                          id="header-acting-employee"
+                          aria-label="Acting employee account"
+                          value={selectedEmployeeId}
+                          onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-medium text-[var(--text-primary)]"
+                        >
+                          {employees.map((emp) => (
+                            <option key={emp.id} value={emp.id}>
+                              {emp.employeeCode ? `${emp.employeeCode} · ` : ""}
+                              {emp.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </FloatingPopover>
                 </div>
               </div>
             </header>
@@ -672,7 +722,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main-content"
           className="-mt-8 relative z-10 flex-1 mx-auto w-full max-w-[1440px] px-4 pb-12 sm:px-8"
         >
-          {children}
+          <div key={pathname} className="page-transition">
+            {children}
+          </div>
         </main>
       </div>
     </div>

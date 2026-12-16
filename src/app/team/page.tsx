@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Plus,
@@ -20,6 +20,8 @@ import {
   EmployeeProfileDrawer,
   type TeamEmployeeRecord,
 } from "@/components/EmployeeProfileDrawer";
+import { MagneticWrap, TiltCard } from "@/components/MotionEffects";
+import { FloatingPopover } from "@/components/FloatingPopover";
 import { DAY_NAMES, WEEKLY_OFF_MODE_LABELS } from "@/lib/types";
 
 interface ProcessItem {
@@ -66,12 +68,26 @@ export default function TeamPage() {
   const [viewLayout, setViewLayout] = useState<"grid" | "list">("grid");
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [openMenuEmpId, setOpenMenuEmpId] = useState<string | null>(null);
+  const openMenuBtnRef = useRef<HTMLButtonElement | null>(null);
   const [drawerDefaultTab, setDrawerDefaultTab] = useState<"overview" | "skills" | "brands" | "leave">("overview");
 
   const [selectedEmp, setSelectedEmp] = useState<TeamEmployeeRecord | null>(null);
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [editingEmp, setEditingEmp] = useState<TeamEmployeeRecord | null>(null);
   const [podsModalOpen, setPodsModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!empModalOpen && !podsModalOpen && !showMoreOptions) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEmpModalOpen(false);
+        setPodsModalOpen(false);
+        setShowMoreOptions(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [empModalOpen, podsModalOpen, showMoreOptions]);
 
   const [empForm, setEmpForm] = useState({
     employeeCode: "",
@@ -397,14 +413,16 @@ export default function TeamPage() {
                 <Layers className="h-3.5 w-3.5" />
                 Pods ({pods.length})
               </button>
-              <button
-                type="button"
-                onClick={openNewEmployee}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-              >
-                <Plus className="h-4 w-4" />
-                Add team member
-              </button>
+              <MagneticWrap>
+                <button
+                  type="button"
+                  onClick={openNewEmployee}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add team member
+                </button>
+              </MagneticWrap>
             </div>
           ) : undefined
         }
@@ -563,7 +581,7 @@ export default function TeamPage() {
           </p>
         </div>
       ) : viewLayout === "list" ? (
-        <section className="surface-card overflow-x-auto">
+        <section className="surface-card no-hover-lift overflow-x-auto">
           <table className="w-full min-w-[700px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)]">
@@ -633,10 +651,10 @@ export default function TeamPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-medium text-[var(--text-main)]">
-                      {bw ? `${bw.availablePercent}% free (${bw.remainingBandwidth}u)` : "—"}
+                      {bw ? `${bw.availablePercent}% free` : "—"}
                     </td>
                     <td className="px-4 py-3 text-[var(--text-muted)]">
-                      {brandCount} brands · {emp.skills.map((s) => s.process.code).join(", ") || "None"}
+                      {brandCount} {brandCount === 1 ? "brand" : "brands"}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <button
@@ -699,24 +717,24 @@ export default function TeamPage() {
             const menuOpen = openMenuEmpId === emp.id;
 
             return (
-              <div
-                key={emp.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  setOpenMenuEmpId(null);
-                  setDrawerDefaultTab("overview");
-                  setSelectedEmp(emp);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
+              <TiltCard key={emp.id}>
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    setOpenMenuEmpId(null);
                     setDrawerDefaultTab("overview");
                     setSelectedEmp(emp);
-                  }
-                }}
-                className="surface-card relative text-left p-5 cursor-pointer hover:shadow-md transition-all space-y-4"
-              >
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setDrawerDefaultTab("overview");
+                      setSelectedEmp(emp);
+                    }
+                  }}
+                  className="surface-card relative text-left p-5 cursor-pointer hover:shadow-md transition-all space-y-4 h-full"
+                >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
@@ -741,44 +759,16 @@ export default function TeamPage() {
                       <button
                         type="button"
                         aria-label={`More actions for ${emp.name}`}
+                        aria-expanded={menuOpen}
                         onClick={(e) => {
                           e.stopPropagation();
+                          openMenuBtnRef.current = e.currentTarget;
                           setOpenMenuEmpId(menuOpen ? null : emp.id);
                         }}
                         className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-main)]"
                       >
                         <MoreVertical className="h-4 w-4" aria-hidden="true" />
                       </button>
-                      {menuOpen && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-0 top-8 z-20 w-40 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-1.5 shadow-lg text-xs"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuEmpId(null);
-                              setDrawerDefaultTab("overview");
-                              setSelectedEmp(emp);
-                            }}
-                            className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
-                          >
-                            View profile
-                          </button>
-                          {viewMode === "MANAGER" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOpenMenuEmpId(null);
-                                openEditEmployee(emp);
-                              }}
-                              className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
-                            >
-                              Edit details
-                            </button>
-                          )}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -788,7 +778,7 @@ export default function TeamPage() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[var(--text-muted)]">Availability</span>
                       <span className="font-semibold text-[var(--text-main)]">
-                        {bw.availablePercent}% free · {bw.remainingBandwidth}u left
+                        {bw.availablePercent}% free
                       </span>
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--accent-soft)]">
@@ -806,28 +796,66 @@ export default function TeamPage() {
                   </div>
                 )}
 
-                {/* Pale Slate Info Panel (Lavender-free) */}
-                <div className="rounded-2xl bg-[var(--accent-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[var(--text-main)] truncate">
-                      {brandCount} brand(s) · {emp.assignments.length} role assignment(s)
-                    </p>
-                    <p className="text-xs text-[var(--text-muted)] truncate">
-                      Skills: {emp.skills.map((s) => s.process.code).join(", ") || "None"}
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
+                  <span className="font-medium text-[var(--text-muted)]">
+                    {brandCount} {brandCount === 1 ? "brand" : "brands"}
+                  </span>
                   {fairnessMap[emp.id] && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-card-solid)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered)]">
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-covered)]">
                       <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                      {fairnessMap[emp.id].fairnessScore}
+                      Fairness {fairnessMap[emp.id].fairnessScore}
                     </span>
                   )}
                 </div>
-              </div>
+                </div>
+              </TiltCard>
             );
           })}
         </section>
       )}
+
+      {(() => {
+        const menuEmp = employees.find((e) => e.id === openMenuEmpId) ?? null;
+        return (
+          <FloatingPopover
+            open={Boolean(menuEmp)}
+            onClose={() => setOpenMenuEmpId(null)}
+            anchorRef={openMenuBtnRef}
+            align="right"
+            widthClass="w-44"
+            className="p-1.5 text-xs"
+            ariaLabel={menuEmp ? `Actions for ${menuEmp.name}` : "Member actions"}
+          >
+            {menuEmp && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenuEmpId(null);
+                    setDrawerDefaultTab("overview");
+                    setSelectedEmp(menuEmp);
+                  }}
+                  className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                >
+                  View profile
+                </button>
+                {viewMode === "MANAGER" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenMenuEmpId(null);
+                      openEditEmployee(menuEmp);
+                    }}
+                    className="w-full text-left rounded-xl px-3 py-2 font-medium text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
+                  >
+                    Edit details
+                  </button>
+                )}
+              </>
+            )}
+          </FloatingPopover>
+        );
+      })()}
 
       {/* 6-Tab Profile Drawer */}
       <EmployeeProfileDrawer
@@ -849,6 +877,9 @@ export default function TeamPage() {
           role="dialog"
           aria-modal="true"
           aria-label={editingEmp ? "Edit team member" : "Add team member"}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEmpModalOpen(false);
+          }}
         >
           <div className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
@@ -1092,6 +1123,9 @@ export default function TeamPage() {
           role="dialog"
           aria-modal="true"
           aria-label="Manage pods"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPodsModalOpen(false);
+          }}
         >
           <div className="w-full max-w-2xl rounded-2xl border border-[var(--border-subtle)] bg-white p-6 shadow-2xl max-h-[85vh] overflow-y-auto space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">

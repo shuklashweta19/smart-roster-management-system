@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -10,12 +10,16 @@ import {
   ShieldCheck,
   UserCheck,
   BookOpen,
-  PlayCircle,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
+import {
+  HoverPreviewLink,
+  useIsTouchDevice,
+  useReducedMotion,
+} from "@/components/MotionEffects";
 
 type GuideGroupName =
   | "Schedule"
@@ -103,7 +107,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     title: "Publish a schedule",
     steps: [
       "Resolve open gaps on Needs attention first.",
-      "On Roster, open More options and click Publish schedule to lock the month.",
+      "On Roster, open More and click Publish schedule to lock the month.",
     ],
     href: "/roster",
     cta: "Open Roster",
@@ -116,7 +120,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     steps: [
       "When the only person on a brand takes leave, open Needs attention from the sidebar.",
       "Select the dated gap on the left to view the ranked Suggested cover list on the right.",
-      "Click Apply cover to assign a trained backup — or open Roster → More options → History and undo if needed.",
+      "Click Apply cover to assign a trained backup — or open History from the sidebar to undo if needed.",
     ],
     href: "/conflicts",
     cta: "Open Needs attention",
@@ -129,7 +133,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     steps: [
       "Open Needs attention from the sidebar.",
       "Click a gap or expand a brand row on the left list.",
-      "Pick a replacement under Suggested cover on the right and click Apply cover.",
+      "Pick a replacement under Suggested cover on the right and click Apply cover (or click Assign as backup on a brand without backup).",
     ],
     href: "/conflicts",
     cta: "Open Needs attention",
@@ -229,8 +233,8 @@ const WHAT_TO_DO: TaskGuide[] = [
     anchor: "roster",
     title: "Undo a change",
     steps: [
-      "Open Roster from the sidebar and click More options.",
-      "Click History and undo, then click Undo last change at the top or Undo this change on a specific row.",
+      "Open History from the sidebar.",
+      "Click Undo last change at the top or Undo this change on a specific row.",
     ],
     href: "/history",
     cta: "Open History",
@@ -239,12 +243,13 @@ const WHAT_TO_DO: TaskGuide[] = [
 
 const FEATURE_MAP = [
   { anchor: "overview", name: "Dashboard", href: "/", purpose: "See today's 4 summary cards (Gaps today, At-risk brands, Pending leave, Days covered), Needs attention, Fairness score and Recent changes.", key: "4 KPI cards, Needs attention, Fairness score, Recent changes, Mark sick" },
-  { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Clean exception grid, Day tiles, More options → History and undo" },
-  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review dated gaps first and grouped no-backup brand risks, with Suggested cover in one click.", key: "Dated gaps first, Brand risk groups, Suggested cover, Handover card" },
+  { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Filters panel, More menu, Key popover" },
+  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review dated gaps first and grouped brands without backup, with one-click cover and backup assignment.", key: "Dated gaps first, Brand risk groups, One-click backup, Handover card" },
   { anchor: "leave", name: "Leave and time off", href: "/leave", purpose: "Review time-off requests, preview leave impact per request, check day tiles, holidays and comp-offs.", key: "Preview impact button, Tile calendar, Holidays, Comp-offs" },
-  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, manage pods, skills and brand allocations.", key: "Search & filter chips, 4-tab profile drawer (Overview, Skills, Brands, Leave), Fairness score" },
+  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, manage pods, skills and brand allocations.", key: "Search & filter chips, 4-tab profile drawer, Fairness score" },
   { anchor: "brands", name: "Brands", href: "/brands", purpose: "Manage brand priority, operational status (Ongoing, Not started, On hold, Completed, Inactive), backup coverage and handover notes.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
-  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary, status icon key and walkthrough.", key: "Search bar, 5 task groups, 7-page feature map, Glossary" },
+  { anchor: "history", name: "History", href: "/history", purpose: "Review recent schedule updates and revert changes safely with one-click Undo.", key: "Undo last change, Filter by month, Full audit trail" },
+  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary and status icon key.", key: "Search bar, 5 task groups, 8-page feature map, Glossary" },
 ];
 
 const GLOSSARY = [
@@ -264,7 +269,34 @@ const GLOSSARY = [
 export default function HelpPage() {
   const [query, setQuery] = useState("");
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const heroGlowRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
+  const isTouch = useIsTouchDevice();
   const q = query.trim().toLowerCase();
+
+  useEffect(() => {
+    const glow = heroGlowRef.current;
+    if (!glow) return;
+    if (reducedMotion || isTouch) {
+      glow.style.transform = "";
+      return;
+    }
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (!heroGlowRef.current) return;
+        const offset = Math.min(28, window.scrollY * 0.14);
+        heroGlowRef.current.style.transform = `translate3d(0, ${offset}px, 0)`;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [reducedMotion, isTouch]);
 
   const filteredTasks = useMemo(
     () =>
@@ -313,33 +345,78 @@ export default function HelpPage() {
         helpAnchor="top"
       />
 
-      {/* Search Box */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-white p-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search guides, tasks, pages or glossary terms (e.g. sick, backup, comp-off)..."
-            aria-label="Search help guide"
-            className="w-full rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/50 py-2.5 pl-11 pr-10 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:bg-[var(--bg-card-solid)] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery("")}
-              aria-label="Clear guide search"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+      {/* Light Parallax Hero + Search Box */}
+      <section className="relative overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-gradient-to-br from-[#FFFFFF] via-[#F7FAF7] to-[#EEF3FB] p-6 shadow-[var(--shadow-card)]">
+        <div
+          ref={heroGlowRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-[var(--accent-primary)]/20 blur-2xl"
+        />
+        <div className="relative space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-[22px] font-bold tracking-tight text-[var(--text-primary)]">
+                How RosterOps works in plain English
+              </h2>
+              <p className="mt-1 text-[15px] text-[var(--text-secondary)]">
+                Pick a task below, jump to any section on the left, or search a keyword.
+              </p>
+            </div>
+            <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
+              8 pages · 5 task groups
+            </span>
+          </div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search guides, tasks, pages or glossary terms (e.g. sick, backup, comp-off)..."
+              aria-label="Search help guide"
+              className="w-full rounded-full border border-[var(--border-subtle)] bg-white py-2.5 pl-11 pr-10 text-sm text-[var(--text-main)] focus:border-[var(--accent-primary)] focus:outline-none"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear guide search"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* What do you want to do? (6 expandable groups) */}
-      <section className="space-y-4">
+      <div className="grid gap-6 lg:grid-cols-12 items-start">
+        <aside
+          aria-label="Guide section navigation"
+          className="surface-card no-hover-lift p-4 lg:col-span-3 lg:sticky lg:top-6 space-y-1.5"
+        >
+          <p className="px-2 pb-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
+            Jump to section
+          </p>
+          {[
+            { href: "#what-to-do", label: "What do you want to do?" },
+            { href: "#feature-map", label: "Feature map" },
+            { href: "#status-icons", label: "Status icons & glossary" },
+            { href: "#roles", label: "Manager vs. Employee" },
+          ].map((sec) => (
+            <a
+              key={sec.href}
+              href={sec.href}
+              className="animated-link block rounded-xl px-2.5 py-2 text-[14px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+            >
+              {sec.label}
+            </a>
+          ))}
+        </aside>
+
+        <div className="lg:col-span-9 space-y-8">
+      {/* What do you want to do? (5 expandable groups) */}
+      <section id="what-to-do" className="scroll-mt-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Compass className="h-5 w-5 text-[var(--text-main)]" />
@@ -422,7 +499,7 @@ export default function HelpPage() {
       </section>
 
       {/* Feature Map (One Card Per Page with Anchors for ? Buttons) */}
-      <section className="space-y-4">
+      <section id="feature-map" className="scroll-mt-6 space-y-4">
         <div className="flex items-center gap-2">
           <BookOpen className="h-5 w-5 text-[var(--text-main)]" />
           <h2 className="text-lg font-medium text-[var(--text-main)]">
@@ -444,20 +521,26 @@ export default function HelpPage() {
                   Highlights: {m.key}
                 </p>
               </div>
-              <Link
+              <HoverPreviewLink
                 href={m.href}
-                className="inline-flex items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]"
-              >
-                <span>Open {m.name}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+                previewTitle={m.name}
+                previewDetail={m.purpose}
+                previewTag={m.key}
+                className="w-full"
+                label={
+                  <span className="animated-link inline-flex w-full items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]">
+                    <span>Open {m.name}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                }
+              />
             </div>
           ))}
         </div>
       </section>
 
       {/* Glossary + Roster Status Icons */}
-      <section className="grid gap-6 lg:grid-cols-12">
+      <section id="status-icons" className="scroll-mt-6 grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-4">
           <h2 className="text-base font-bold text-zinc-900">
             Schedule status icons
@@ -504,9 +587,9 @@ export default function HelpPage() {
         </div>
       </section>
 
-      {/* Manager View vs Employee View + Short Demo Walkthrough */}
-      <section className="grid gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-6 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-4">
+      {/* Manager View vs Employee View */}
+      <section id="roles" className="scroll-mt-6">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-4">
           <h2 className="text-base font-bold text-zinc-900">
             Manager view vs. Employee view
           </h2>
@@ -539,31 +622,9 @@ export default function HelpPage() {
             </div>
           </div>
         </div>
-
-        <div className="lg:col-span-6 rounded-2xl border border-[var(--border-subtle)] bg-white p-6 space-y-4">
-          <h2 className="text-base font-bold text-zinc-900 inline-flex items-center gap-2">
-            <PlayCircle className="h-5 w-5 text-emerald-600" />
-            5-minute demo walkthrough
-          </h2>
-          <ol className="space-y-2 text-xs text-zinc-700 list-decimal pl-5">
-            <li>
-              Start on <strong>Dashboard</strong> to check the 4 summary cards, <strong>Needs attention</strong>, <strong>Fairness score</strong> and <strong>Recent changes</strong>.
-            </li>
-            <li>
-              Open <strong>Roster</strong> to explore Company, Pod, Brand, Process and Employee day-tile views (plus <strong>Conflicts only</strong>).
-            </li>
-            <li>
-              Open <strong>Needs attention</strong> to pick a gap and click <strong>Apply cover</strong> under <strong>Suggested cover</strong>.
-            </li>
-            <li>
-              Open <strong>Leave and time off</strong> for <strong>Preview impact</strong> and <strong>Brands</strong> to set operational status, backup cover and handover cards.
-            </li>
-            <li>
-              Open the header user menu to switch to <strong>Employee view</strong> and explore <strong>My Schedule</strong>, <strong>Leave and time off</strong> and <strong>My Brands</strong>.
-            </li>
-          </ol>
-        </div>
       </section>
+        </div>
+      </div>
     </div>
   );
 }

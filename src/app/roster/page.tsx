@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Play,
@@ -15,15 +15,17 @@ import {
   User,
   X,
   ArrowRight,
-  History,
+  SlidersHorizontal,
+  ChevronDown,
 } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
-import { PillTabs } from "@/components/PillTabs";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { EmployeeCalendar } from "@/components/EmployeeCalendar";
+import { MagneticWrap } from "@/components/MotionEffects";
+import { FloatingPopover } from "@/components/FloatingPopover";
+import { formatHumanText } from "@/lib/humanText";
 import {
-  RosterGridLegend,
   RosterKeyPopover,
   RosterStatusPill,
   ROSTER_STATUS_META,
@@ -129,8 +131,17 @@ export default function RosterPage() {
   const [showConflictsPanel, setShowConflictsPanel] = useState(false);
   const [horizon, setHorizon] = useState<"month" | "week" | "day">("month");
   const [horizonIndex, setHorizonIndex] = useState(0);
-  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuBtnRef = useRef<HTMLButtonElement>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [lastUpdatedCellKey, setLastUpdatedCellKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!lastUpdatedCellKey) return;
+    const t = window.setTimeout(() => setLastUpdatedCellKey(null), 1100);
+    return () => window.clearTimeout(t);
+  }, [lastUpdatedCellKey]);
 
   // Modal state for editing an employee × date cell
   const [editingCell, setEditingCell] = useState<{
@@ -147,6 +158,18 @@ export default function RosterPage() {
     requiredStaff: number;
     reason: string;
   } | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setInspectBpCell(null);
+        setShowConflictsPanel(false);
+        setShowFilters(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const loadRoster = useCallback(async (targetMonth: string) => {
     setError(null);
@@ -204,23 +227,35 @@ export default function RosterPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not build schedule.");
-      const generatedList: Array<{ conflictType: string }> = Array.isArray(json.conflicts)
-        ? json.conflicts
-        : [];
+      const generatedList: Array<{
+        conflictType: string;
+        brandProcessId?: string | null;
+        brandProcess?: { brand?: { id?: string; name?: string } } | null;
+        title?: string;
+      }> = Array.isArray(json.conflicts) ? json.conflicts : [];
       const classifiedGen = classifyRosterConflicts(generatedList);
       const genGapCount = classifiedGen.coverageGaps.length;
       const genRuleCount = classifiedGen.ruleIssues.length;
-      const genBackupCount = classifiedGen.backupWarnings.length;
+      const genBackupBrandCount = new Set(
+        classifiedGen.backupWarnings.map(
+          (c) =>
+            c.brandProcess?.brand?.id ??
+            c.brandProcess?.brand?.name ??
+            c.brandProcessId ??
+            c.title ??
+            "unknown"
+        )
+      ).size;
       if (genGapCount > 0 || genRuleCount > 0) {
         setSuccessNotice(
-          `Schedule ready: ${genGapCount} gap(s), ${genRuleCount} rule issue(s), and ${genBackupCount} backup warning(s).`
+          `Schedule ready: ${genGapCount} ${genGapCount === 1 ? "gap" : "gaps"}, ${genRuleCount} rule ${genRuleCount === 1 ? "issue" : "issues"}, and ${genBackupBrandCount} ${genBackupBrandCount === 1 ? "brand" : "brands"} without backup.`
         );
-      } else if (genBackupCount > 0) {
+      } else if (genBackupBrandCount > 0) {
         setSuccessNotice(
-          `Schedule ready: 100% days covered (0 gaps), with ${genBackupCount} backup warning(s) on single-person processes.`
+          `Schedule ready: 100% days covered, with ${genBackupBrandCount} ${genBackupBrandCount === 1 ? "brand" : "brands"} without backup.`
         );
       } else {
-        setSuccessNotice("Schedule ready. All required days are covered with backups.");
+        setSuccessNotice("Schedule ready. Every day and brand has backup cover.");
       }
       await loadRoster(monthKey);
     } catch (err) {
@@ -483,8 +518,26 @@ export default function RosterPage() {
   );
   const gapCount = classifiedConflicts.coverageGaps.length;
   const ruleIssueCount = classifiedConflicts.ruleIssues.length;
-  const backupWarningCount = classifiedConflicts.backupWarnings.length;
+  const bpIdToBrandName = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const bp of allBrandProcesses) m.set(bp.id, bp.brandName);
+    return m;
+  }, [allBrandProcesses]);
+  const backupWarningCount = useMemo(() => {
+    const brandKeys = new Set<string>();
+    for (const c of classifiedConflicts.backupWarnings) {
+      const bpId = c.brandProcessId;
+      const brandName = bpId ? bpIdToBrandName.get(bpId) : undefined;
+      brandKeys.add(brandName ?? bpId ?? c.title);
+    }
+    return brandKeys.size;
+  }, [classifiedConflicts.backupWarnings, bpIdToBrandName]);
   const riskCount = backupWarningCount;
+  const activeFilterCount =
+    (podFilter !== "ALL" ? 1 : 0) +
+    (brandFilter !== "ALL" ? 1 : 0) +
+    (processFilter !== "ALL" ? 1 : 0) +
+    (employeeFilter !== "ALL" ? 1 : 0);
   const orderedPanelConflicts = useMemo(
     () => [
       ...classifiedConflicts.coverageGaps,
@@ -512,48 +565,23 @@ export default function RosterPage() {
         }
         helpAnchor="roster"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="roster-month" className="visually-hidden">
-              Select Month
-            </label>
-            <input
-              id="roster-month"
-              type="month"
-              value={monthKey}
-              onChange={(e) => {
-                setMonthKey(e.target.value);
-                setHorizonIndex(0);
-              }}
-              className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white"
-            />
-
-            {viewMode === "MANAGER" && (
-              <>
-                <button
-                  type="button"
-                  disabled={busy || isPublished}
-                  onClick={handleGenerate}
-                  title={
-                    isPublished
-                      ? "Reopen as a draft before rebuilding"
-                      : "Build this month's schedule"
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-45"
-                >
-                  <Play className="h-4 w-4" aria-hidden="true" />
-                  {data?.exists ? "Rebuild draft" : "Build this month's schedule"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowMoreOptions((o) => !o)}
-                  className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white hover:bg-white/20"
-                >
-                  {showMoreOptions ? "Hide options" : "More options"}
-                </button>
-              </>
-            )}
-          </div>
+          viewMode === "EMPLOYEE" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="roster-month" className="visually-hidden">
+                Select Month
+              </label>
+              <input
+                id="roster-month"
+                type="month"
+                value={monthKey}
+                onChange={(e) => {
+                  setMonthKey(e.target.value);
+                  setHorizonIndex(0);
+                }}
+                className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white"
+              />
+            </div>
+          ) : undefined
         }
       />
 
@@ -570,220 +598,223 @@ export default function RosterPage() {
         </div>
       )}
 
-      {/* Part 6: Obvious Large Pill View Switcher directly under header */}
+      {/* Part 4: ONE Row Manager Toolbar + Filters Panel + Status Chips Strip */}
       {viewMode === "MANAGER" && (
-        <PillTabs
-          ariaLabel="Roster views"
-          value={effectiveViewTab}
-          onChange={(next) => setViewTab(next as RosterViewTab)}
-          items={[
-            {
-              id: "company",
-              label: "Company",
-              icon: Building2,
-              description: "Everyone across all pods and brands for the selected month.",
-            },
-            {
-              id: "pod",
-              label: "Pod",
-              icon: Shield,
-              description: "View staffing grouped or filtered by pod.",
-            },
-            {
-              id: "brand",
-              label: "Brand",
-              icon: Store,
-              description: "Daily brand coverage counts — tap any cell to inspect who is working.",
-            },
-            {
-              id: "process",
-              label: "Process",
-              icon: Layers,
-              description: "Process-level coverage (CS, ACC, Retention, NDR) across brands.",
-            },
-            {
-              id: "employee",
-              label: "Employee",
-              icon: User,
-              description: "Full tile calendar for one team member with day details.",
-            },
-          ]}
-        />
-      )}
-
-      {/* Compact Control Strip: hidden in Employee view so only the calendar shows */}
-      {data?.exists && (effectiveViewTab !== "employee" || viewMode === "MANAGER") && (
-        <div className="surface-card p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <StatusBadge
-                status={isPublished ? "covered" : "at_risk"}
-                label={isPublished ? "Published (Locked)" : "Draft"}
+        <div className="surface-card p-3.5 space-y-3">
+          {/* ONE Toolbar Row */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="roster-month" className="visually-hidden">
+                Select Month
+              </label>
+              <input
+                id="roster-month"
+                type="month"
+                value={monthKey}
+                onChange={(e) => {
+                  setMonthKey(e.target.value);
+                  setHorizonIndex(0);
+                }}
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)]"
               />
 
-              {effectiveViewTab !== "employee" && (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={conflictsOnly}
-                    onClick={() => {
-                      setConflictsOnly((v) => !v);
-                      setShowConflictsPanel((v) => !v);
-                    }}
-                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${
-                      conflictsOnly
-                        ? "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]"
-                        : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
-                    }`}
-                  >
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    <span>Gaps &amp; rules only</span>
-                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
-                      {gapCount + ruleIssueCount}
-                    </span>
-                  </button>
-
-                  {riskCount > 0 && (
+              <div
+                role="tablist"
+                aria-label="Roster views"
+                className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--accent-soft)]/70 p-1"
+              >
+                {(
+                  [
+                    { id: "company", label: "Company", icon: Building2 },
+                    { id: "pod", label: "Pod", icon: Shield },
+                    { id: "brand", label: "Brand", icon: Store },
+                    { id: "process", label: "Process", icon: Layers },
+                    { id: "employee", label: "Employee", icon: User },
+                  ] as const
+                ).map((t) => {
+                  const Icon = t.icon;
+                  const active = effectiveViewTab === t.id;
+                  return (
                     <button
+                      key={t.id}
                       type="button"
-                      onClick={() => setShowConflictsPanel((v) => !v)}
-                      className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-3.5 py-1.5 text-[13px] font-semibold text-[var(--status-risk-text)] hover:opacity-90"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setViewTab(t.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                        active
+                          ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] shadow-xs"
+                          : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
                     >
-                      <span>Backup warnings</span>
-                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
-                        {riskCount}
-                      </span>
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t.label}</span>
                     </button>
-                  )}
-                </>
-              )}
-
-              {effectiveViewTab === "employee" && viewMode === "MANAGER" && (
-                <select
-                  aria-label="Choose team member"
-                  value={focusedEmployee?.id ?? ""}
-                  onChange={(e) => setEmployeeFilter(e.target.value)}
-                  className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
-                >
-                  {(data.employees ?? []).map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {effectiveViewTab !== "employee" && <RosterKeyPopover />}
-            </div>
-          </div>
-
-          {viewMode === "MANAGER" && effectiveViewTab !== "employee" && (
-            <RosterGridLegend
-              mode={
-                effectiveViewTab === "brand" || effectiveViewTab === "process"
-                  ? "coverage"
-                  : "people"
-              }
-            />
-          )}
-
-          {/* Hidden behind "More options": Publish/Reopen, Check Rules, Filters, Week/Day toggle */}
-          {showMoreOptions && viewMode === "MANAGER" && (
-            <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2.5">
-              {isPublished ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleStatusToggle("DRAFT")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-risk-text)]"
-                >
-                  <Unlock className="h-4 w-4" aria-hidden="true" />
-                  Reopen draft
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleStatusToggle("PUBLISHED")}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] px-4 py-2 text-[13px] font-semibold text-[var(--status-covered-text)]"
-                >
-                  <Lock className="h-4 w-4" aria-hidden="true" />
-                  Publish schedule
-                </button>
-              )}
+                  );
+                })}
+              </div>
 
               <button
                 type="button"
-                disabled={busy}
-                onClick={handleRevalidate}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
+                aria-expanded={showFilters}
+                onClick={() => {
+                  setShowFilters((f) => !f);
+                  setShowMoreMenu(false);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-semibold transition-colors ${
+                  showFilters || activeFilterCount > 0
+                    ? "border-[var(--bg-dark)] bg-[var(--bg-dark)] text-[var(--text-on-dark)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card-solid)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                }`}
               >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                Check rules again
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
               </button>
 
-              <Link
-                href="/history"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
-              >
-                <History className="h-4 w-4" aria-hidden="true" />
-                History and undo
-              </Link>
+              {data?.exists && (
+                <div className="relative">
+                  <button
+                    ref={moreMenuBtnRef}
+                    type="button"
+                    aria-expanded={showMoreMenu}
+                    onClick={() => setShowMoreMenu((m) => !m)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                  >
+                    <span>More</span>
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
 
-              {effectiveViewTab !== "employee" && (
-                <div className="inline-flex rounded-full bg-[var(--accent-soft)] p-1">
-                  {(["month", "week", "day"] as const).map((h) => (
+                  <FloatingPopover
+                    open={showMoreMenu}
+                    onClose={() => setShowMoreMenu(false)}
+                    anchorRef={moreMenuBtnRef}
+                    align="left"
+                    widthClass="w-64"
+                    className="p-3 space-y-2.5 text-[13px]"
+                    ariaLabel="More roster options"
+                  >
+                    {isPublished ? (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          void handleStatusToggle("DRAFT");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-3 py-2 font-semibold text-[var(--status-risk-text)]"
+                      >
+                        <Unlock className="h-4 w-4" aria-hidden="true" />
+                        Reopen draft
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setShowMoreMenu(false);
+                          void handleStatusToggle("PUBLISHED");
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] px-3 py-2 font-semibold text-[var(--status-covered-text)]"
+                      >
+                        <Lock className="h-4 w-4" aria-hidden="true" />
+                        Publish schedule
+                      </button>
+                    )}
+
                     <button
-                      key={h}
                       type="button"
+                      disabled={busy}
                       onClick={() => {
-                        setHorizon(h);
-                        setHorizonIndex(0);
+                        setShowMoreMenu(false);
+                        void handleRevalidate();
                       }}
-                      className={`rounded-full px-3.5 py-1 text-[13px] font-semibold capitalize ${
-                        horizon === h
-                          ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
-                          : "text-[var(--text-muted)]"
-                      }`}
+                      className="flex w-full items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
                     >
-                      {h}
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Check rules again
                     </button>
-                  ))}
+
+                    {effectiveViewTab !== "employee" && (
+                      <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+                        <p className="text-[12px] font-semibold text-[var(--text-muted)]">
+                          View span
+                        </p>
+                        <div className="grid grid-cols-3 gap-1 rounded-full bg-[var(--accent-soft)] p-1">
+                          {(["month", "week", "day"] as const).map((h) => (
+                            <button
+                              key={h}
+                              type="button"
+                              onClick={() => {
+                                setHorizon(h);
+                                setHorizonIndex(0);
+                              }}
+                              className={`rounded-full px-2.5 py-1 text-[12px] font-semibold capitalize ${
+                                horizon === h
+                                  ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)]"
+                                  : "text-[var(--text-muted)]"
+                              }`}
+                            >
+                              {h}
+                            </button>
+                          ))}
+                        </div>
+                        {horizon !== "month" && dates.length > 0 && (
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setHorizonIndex((i) => Math.max(0, i - 1))}
+                              className="flex-1 rounded-full border border-[var(--border-subtle)] py-1 text-[12px] font-semibold hover:bg-[var(--accent-soft)]"
+                            >
+                              Prev
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setHorizonIndex((i) =>
+                                  horizon === "week"
+                                    ? Math.min(Math.floor((dates.length - 1) / 7), i + 1)
+                                    : Math.min(dates.length - 1, i + 1)
+                                )
+                              }
+                              className="flex-1 rounded-full border border-[var(--border-subtle)] py-1 text-[12px] font-semibold hover:bg-[var(--accent-soft)]"
+                            >
+                              Next
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </FloatingPopover>
                 </div>
               )}
+            </div>
 
-              {horizon !== "month" && dates.length > 0 && effectiveViewTab !== "employee" && (
-                <div className="inline-flex items-center gap-1 text-[13px]">
-                  <button
-                    type="button"
-                    onClick={() => setHorizonIndex((i) => Math.max(0, i - 1))}
-                    className="rounded-full border border-[var(--border-subtle)] px-3 py-1 font-medium"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setHorizonIndex((i) =>
-                        horizon === "week"
-                          ? Math.min(Math.floor((dates.length - 1) / 7), i + 1)
-                          : Math.min(dates.length - 1, i + 1)
-                      )
-                    }
-                    className="rounded-full border border-[var(--border-subtle)] px-3 py-1 font-medium"
-                  >
-                    Next
-                  </button>
-                </div>
-              )}
+            <MagneticWrap>
+              <button
+                type="button"
+                disabled={busy || isPublished}
+                onClick={handleGenerate}
+                title={
+                  isPublished
+                    ? "Reopen as a draft before rebuilding"
+                    : "Build this month's schedule"
+                }
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-[13px] font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-45"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                {data?.exists ? "Rebuild draft" : "Build this month's schedule"}
+              </button>
+            </MagneticWrap>
+          </div>
 
+          {/* Expandable Filters Panel (Pod, Brand, Process, Employee) */}
+          {showFilters && data?.exists && (
+            <div className="pt-3 border-t border-[var(--border-subtle)] grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               <select
                 aria-label="Filter by pod"
                 value={podFilter}
                 onChange={(e) => setPodFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-medium"
               >
                 <option value="ALL">All Pods</option>
                 {(data.pods ?? []).map((p) => (
@@ -797,7 +828,7 @@ export default function RosterPage() {
                 aria-label="Filter by brand"
                 value={brandFilter}
                 onChange={(e) => setBrandFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-medium"
               >
                 <option value="ALL">All Brands</option>
                 {(data.brands ?? []).map((b) => (
@@ -811,7 +842,7 @@ export default function RosterPage() {
                 aria-label="Filter by process"
                 value={processFilter}
                 onChange={(e) => setProcessFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-medium"
               >
                 <option value="ALL">All Processes</option>
                 {(data.processes ?? []).map((pr) => (
@@ -825,7 +856,7 @@ export default function RosterPage() {
                 aria-label="Filter by employee"
                 value={employeeFilter}
                 onChange={(e) => setEmployeeFilter(e.target.value)}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-2 text-[13px] font-medium"
               >
                 <option value="ALL">All Employees</option>
                 {(data.employees ?? []).map((emp) => (
@@ -836,6 +867,73 @@ export default function RosterPage() {
               </select>
             </div>
           )}
+
+          {/* Status Chips & Key Row (NO inline legend row!) */}
+          {data?.exists && (
+            <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge
+                  status={isPublished ? "covered" : "at_risk"}
+                  label={isPublished ? "Published (Locked)" : "Draft"}
+                />
+
+                {effectiveViewTab !== "employee" && (
+                  <>
+                    <button
+                      type="button"
+                      aria-pressed={conflictsOnly}
+                      onClick={() => {
+                        setConflictsOnly((v) => !v);
+                        setShowConflictsPanel((v) => !v);
+                      }}
+                      className={`inline-flex min-h-[36px] items-center gap-2 rounded-full border px-3.5 py-1 text-[13px] font-semibold transition-colors ${
+                        conflictsOnly
+                          ? "bg-[var(--status-gap-bg)] border-[var(--status-gap-border)] text-[var(--status-gap-text)]"
+                          : "bg-[var(--bg-card-solid)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                      }`}
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Gaps &amp; rules</span>
+                      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
+                        {gapCount + ruleIssueCount}
+                      </span>
+                    </button>
+
+                    {riskCount > 0 && (
+                      <button
+                        type="button"
+                        title={`${riskCount} ${riskCount === 1 ? "brand" : "brands"} without backup`}
+                        onClick={() => setShowConflictsPanel((v) => !v)}
+                        className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--status-risk-border)] bg-[var(--status-risk-bg)] px-3.5 py-1 text-[13px] font-semibold text-[var(--status-risk-text)] hover:opacity-90"
+                      >
+                        <span>Backup warnings</span>
+                        <span className="rounded-full bg-white/80 px-2 py-0.5 text-[12px] font-bold">
+                          {riskCount}
+                        </span>
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {effectiveViewTab === "employee" && (
+                  <select
+                    aria-label="Choose team member"
+                    value={focusedEmployee?.id ?? ""}
+                    onChange={(e) => setEmployeeFilter(e.target.value)}
+                    className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3.5 py-1.5 text-[13px] font-medium"
+                  >
+                    {(data.employees ?? []).map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {effectiveViewTab !== "employee" && <RosterKeyPopover />}
+            </div>
+          )}
         </div>
       )}
 
@@ -844,7 +942,7 @@ export default function RosterPage() {
           <span className="flex items-center gap-2">
             <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>
-              <strong>Published schedule:</strong> Edits and repairs are locked. Open <strong>More options</strong> to reopen as draft.
+              <strong>Published schedule:</strong> Edits and repairs are locked. Open <strong>More</strong> to reopen as draft.
             </span>
           </span>
         </div>
@@ -923,7 +1021,7 @@ export default function RosterPage() {
               <div className={showConflictsPanel ? "lg:col-span-8 min-w-0" : ""}>
                 {/* COMPANY & POD VIEWS: STICKY EMPLOYEE × DATE ROSTER GRID */}
                 {(effectiveViewTab === "company" || effectiveViewTab === "pod") && (
-                  <div className="surface-card overflow-auto max-h-[70vh]">
+                  <div className="surface-card no-hover-lift overflow-auto max-h-[70vh]">
                     <table className="border-collapse text-xs min-w-max w-full">
                       <caption className="visually-hidden">
                         Monthly employee roster grid for {monthKey}
@@ -952,8 +1050,8 @@ export default function RosterPage() {
                                     : hol
                                       ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)]/70 text-[var(--text-main)]"
-                                        : "text-[var(--text-main)]"
+                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        : "bg-[var(--bg-card-solid)] text-[var(--text-main)]"
                                 }`}
                               >
                                 <div>{d.slice(8)}</div>
@@ -982,7 +1080,7 @@ export default function RosterPage() {
                                 scope="row"
                                 className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
                               >
-                                <div className="truncate max-w-48 font-semibold">
+                                <div className="font-semibold leading-snug">
                                   {emp.name}
                                 </div>
                                 <div className="text-xs font-normal text-[var(--text-muted)]">
@@ -1046,11 +1144,13 @@ export default function RosterPage() {
                                   <td
                                     key={d}
                                     className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
-                                      isToday
-                                        ? "bg-[var(--accent-primary)]/15"
-                                        : isWeekend
-                                          ? "bg-[var(--accent-soft)]/45"
-                                          : "bg-[var(--bg-card-solid)]/60"
+                                      lastUpdatedCellKey === `${emp.id}::${d}`
+                                        ? "cell-flash"
+                                        : isToday
+                                          ? "bg-[var(--accent-primary)]/15"
+                                          : isWeekend
+                                            ? "bg-[var(--accent-soft)]/45"
+                                            : "bg-[var(--bg-card-solid)]/60"
                                     }`}
                                   >
                                     <button
@@ -1059,7 +1159,7 @@ export default function RosterPage() {
                                         setEditingCell({ employee: emp, dateStr: d })
                                       }
                                       title={`${emp.name} on ${d}: ${plainTooltip}`}
-                                      className="inline-flex items-center justify-center rounded-xl transition-transform hover:scale-105"
+                                      className="inline-flex items-center justify-center rounded-xl"
                                     >
                                       <RosterStatusPill
                                         code={code}
@@ -1083,7 +1183,7 @@ export default function RosterPage() {
 
                 {/* BRAND & PROCESS VIEWS: COVERAGE MATRIX */}
                 {(effectiveViewTab === "brand" || effectiveViewTab === "process") && (
-                  <div className="surface-card overflow-auto max-h-[70vh]">
+                  <div className="surface-card no-hover-lift overflow-auto max-h-[70vh]">
                     <table className="border-collapse text-xs min-w-max w-full">
                       <caption className="visually-hidden">
                         Brand-process daily coverage matrix for {monthKey}
@@ -1112,8 +1212,8 @@ export default function RosterPage() {
                                     : hol
                                       ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)]/70 text-[var(--text-main)]"
-                                        : "text-[var(--text-main)]"
+                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        : "bg-[var(--bg-card-solid)] text-[var(--text-main)]"
                                 }`}
                               >
                                 <div>{d.slice(8)}</div>
@@ -1213,7 +1313,7 @@ export default function RosterPage() {
                                         bpConflicts[0]?.explanation ??
                                         `${assigned.length}/${req.requiredStaff} covered`
                                       }
-                                      className={`w-full rounded-xl border px-2 py-1 text-xs font-semibold transition-transform hover:scale-[1.03] ${cellStyle}`}
+                                      className={`w-full rounded-xl border px-2 py-1 text-xs font-semibold ${cellStyle}`}
                                     >
                                       {assigned.length}/{req.requiredStaff}
                                     </button>
@@ -1240,7 +1340,9 @@ export default function RosterPage() {
                         Coverage &amp; warnings
                       </h2>
                       <p className="text-xs text-[var(--text-on-dark-muted)]">
-                        {gapCount} gap(s) · {ruleIssueCount} rule issue(s) · {backupWarningCount} backup warning(s)
+                        {gapCount} {gapCount === 1 ? "gap" : "gaps"} · {ruleIssueCount} rule{" "}
+                        {ruleIssueCount === 1 ? "issue" : "issues"} · {backupWarningCount}{" "}
+                        {backupWarningCount === 1 ? "brand" : "brands"} without backup
                       </p>
                     </div>
                     <button
@@ -1294,7 +1396,7 @@ export default function RosterPage() {
                             </span>
                           </div>
                           <p className="text-[var(--text-main)] leading-relaxed">
-                            {c.explanation}
+                            {formatHumanText(c.explanation)}
                           </p>
                         </div>
                       ))
@@ -1349,7 +1451,12 @@ export default function RosterPage() {
           canEdit={canEdit}
           isPublished={isPublished}
           onClose={() => setEditingCell(null)}
-          onSaved={() => loadRoster(monthKey)}
+          onSaved={async () => {
+            if (editingCell) {
+              setLastUpdatedCellKey(`${editingCell.employee.id}::${editingCell.dateStr}`);
+            }
+            await loadRoster(monthKey);
+          }}
         />
       )}
 
@@ -1359,6 +1466,9 @@ export default function RosterPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="bp-inspect-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setInspectBpCell(null);
+          }}
           className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
         >
           <div className="h-full w-full max-w-md overflow-y-auto border-l border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-5">

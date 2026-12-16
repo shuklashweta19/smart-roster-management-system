@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { ViewModeProvider } from "@/components/ViewModeContext";
 import { PageHeaderProvider } from "@/components/PageHeaderContext";
@@ -10,10 +10,16 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+});
+
 export const metadata: Metadata = {
-  title: "RosterOps — Simple Team & Schedule Planner",
+  title: "RosterOps — Smart Roster Management System",
   description:
-    "Plan shifts, track brand coverage, manage tasks and log daily attendance in plain English.",
+    "Plan monthly D2C operations rosters, track brand coverage, preview leave impact and manage backups.",
 };
 
 export default function RootLayout({
@@ -22,7 +28,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${inter.variable} ${plusJakarta.variable} h-full antialiased`}
+    >
       <body className="min-h-full text-[var(--text-primary)]">
         <ViewModeProvider>
           <PageHeaderProvider>

@@ -16,8 +16,8 @@ export const CALENDAR_TYPE_LABELS = {
 } as const;
 
 export const WEEKLY_OFF_MODE_LABELS = {
-  FIXED: "Fixed Off Day(s)",
-  PREFERRED: "Preferred Off Day(s)",
+  FIXED: "Fixed Off Days",
+  PREFERRED: "Preferred Off Days",
   ROTATIONAL: "Rotational Offs",
 } as const;
 

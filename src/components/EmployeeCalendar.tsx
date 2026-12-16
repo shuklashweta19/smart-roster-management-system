@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +15,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { type RosterCode } from "./RosterStatusPill";
+import { CollapsibleSection, PanelSummaryRow } from "./SidePanel";
 
 export interface EmployeeCalendarDayInfo {
   date: string; // YYYY-MM-DD
@@ -92,6 +93,15 @@ export function EmployeeCalendar({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<ScheduleFilterKey>("ALL");
   const todayIso = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    if (!selectedDate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedDate(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedDate]);
 
   const [yearNum, monthNum] = monthKey.split("-").map(Number);
   const firstWeekday = new Date(Date.UTC(yearNum, monthNum - 1, 1)).getUTCDay();
@@ -332,11 +342,11 @@ export function EmployeeCalendar({
                   </div>
 
                   <div className="mt-1.5 space-y-0.5 min-w-0 w-full">
-                    <p className="truncate text-[12px] font-semibold leading-tight">
+                    <p className="text-[12px] font-semibold leading-tight break-words">
                       {vis.label}
                     </p>
                     {vis.subLabel && (
-                      <p className="truncate text-[12px] opacity-85 leading-tight">
+                      <p className="line-clamp-2 text-[11px] opacity-85 leading-tight break-words">
                         {vis.subLabel}
                       </p>
                     )}
@@ -375,7 +385,7 @@ export function EmployeeCalendar({
                       <p className="text-[15px] font-bold">
                         {iso.slice(5)} ({dow}) {isToday ? "· Today" : ""}
                       </p>
-                      <p className="truncate text-[13px] opacity-90">
+                      <p className="text-[13px] opacity-90 break-words">
                         {vis.subLabel || vis.label}
                       </p>
                     </div>
@@ -389,19 +399,19 @@ export function EmployeeCalendar({
           </div>
         </div>
 
-        {/* Click-Day Side Panel */}
+        {/* Click-Day Side Panel (Consistent Sticky Header, 3 Facts, Collapsible Sections, Pinned Action) */}
         {selectedDate && (
           <aside
             aria-label={`Details for ${selectedDate}`}
-            className="lg:col-span-4 panel-dark p-5 space-y-4"
+            className="lg:col-span-4 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-lg overflow-hidden flex flex-col max-h-[75vh] panel-drawer-in"
           >
-            <div className="flex items-start justify-between gap-2">
+            <header className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-4 flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-[18px] font-semibold text-[var(--text-on-dark)]">
+                <h3 className="text-[20px] font-bold text-[var(--text-primary)]">
                   {selectedDate} {selectedDate === todayIso ? "· Today" : ""}
                 </h3>
                 {selectedDay?.holidayName && (
-                  <p className="text-[13px] text-[var(--accent-primary)] mt-0.5">
+                  <p className="text-[14px] text-[var(--priority-normal-text)] font-medium mt-0.5">
                     Holiday: {selectedDay.holidayName}
                   </p>
                 )}
@@ -410,82 +420,85 @@ export function EmployeeCalendar({
                 type="button"
                 onClick={() => setSelectedDate(null)}
                 aria-label="Close day details"
-                className="rounded-full p-1.5 text-[var(--text-on-dark-muted)] hover:bg-white/10"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)]"
               >
                 <X className="h-4 w-4" />
               </button>
-            </div>
+            </header>
 
-            <div className="panel-slate p-4 space-y-3 text-[13px]">
-              <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5 space-y-1">
-                <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                  Shift status
-                </p>
-                <p className="text-[15px] font-semibold text-[var(--text-primary)]">
-                  {selectedDay?.rosterStatus
-                    ? SCHEDULE_TILE_META[selectedDay.rosterStatus].shortLabel
-                    : "Not scheduled"}
-                </p>
-                {selectedDay?.workloadPoints !== undefined && (
-                  <p className="text-[12px] text-[var(--text-muted)]">
-                    Daily load: {selectedDay.workloadPoints} of{" "}
-                    {selectedDay.dailyWorkloadLimit ?? 5} units
-                  </p>
-                )}
-              </div>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-[15px]">
+              <PanelSummaryRow
+                facts={[
+                  {
+                    label: "Shift",
+                    value: selectedDay?.rosterStatus
+                      ? SCHEDULE_TILE_META[selectedDay.rosterStatus].shortLabel
+                      : "Open",
+                  },
+                  {
+                    label: "Working load",
+                    value:
+                      selectedDay?.workloadPoints !== undefined
+                        ? `${selectedDay.workloadPoints} of ${selectedDay.dailyWorkloadLimit ?? 5}`
+                        : "—",
+                  },
+                  {
+                    label: "Brands",
+                    value: String(selectedDay?.brands?.length ?? 0),
+                  },
+                ]}
+              />
 
-              <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5 space-y-1.5">
-                <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                  Brand &amp; process
-                </p>
+              <CollapsibleSection title="Overview & shift" defaultOpen>
                 {selectedDay?.brands && selectedDay.brands.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {selectedDay.brands.map((b, i) => (
                       <span
                         key={i}
-                        className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--text-primary)]"
+                        className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[13px] font-semibold text-[var(--text-primary)]"
                       >
                         {b.brandName} · {b.processCode}
                       </span>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[13px] text-[var(--text-muted)]">
+                  <p className="text-[15px] text-[var(--text-muted)]">
                     No brand shifts scheduled.
                   </p>
                 )}
-              </div>
+              </CollapsibleSection>
 
-              {(selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0) ||
-              selectedDay?.leaveReason ? (
-                <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5 space-y-1">
-                  <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                    Coverage &amp; leave note
+              <CollapsibleSection title="Notes & cover" defaultOpen={false}>
+                {selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0 && (
+                  <p className="text-[15px] text-[var(--text-muted)]">
+                    Also covering: {selectedDay.coveringPeople.join(", ")}
                   </p>
-                  {selectedDay?.coveringPeople && selectedDay.coveringPeople.length > 0 && (
-                    <p className="text-[13px] text-[var(--text-muted)]">
-                      Also covering: {selectedDay.coveringPeople.join(", ")}
-                    </p>
-                  )}
-                  {selectedDay?.leaveReason && (
-                    <p className="text-[13px] text-[var(--status-risk-text)]">
-                      {selectedDay.leaveReason}
-                    </p>
-                  )}
-                </div>
-              ) : null}
-
-              {selectedDay?.notes && (
-                <div className="rounded-2xl bg-[var(--bg-card-solid)] p-3.5">
-                  <p className="text-[12px] font-semibold text-[var(--text-muted)]">
-                    Note
+                )}
+                {selectedDay?.leaveReason && (
+                  <p className="text-[15px] text-[var(--status-risk-text)]">
+                    {selectedDay.leaveReason}
                   </p>
-                  <p className="text-[13px] text-[var(--text-primary)] mt-0.5">
-                    {selectedDay.notes}
-                  </p>
-                </div>
-              )}
+                )}
+                {selectedDay?.notes ? (
+                  <p className="text-[15px] text-[var(--text-primary)]">{selectedDay.notes}</p>
+                ) : (
+                  !selectedDay?.leaveReason &&
+                  !(selectedDay?.coveringPeople?.length) && (
+                    <p className="text-[15px] text-[var(--text-muted)]">No extra notes for this day.</p>
+                  )
+                )}
+              </CollapsibleSection>
             </div>
+
+            <footer className="sticky bottom-0 z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedDate(null)}
+                className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+              >
+                Done
+              </button>
+            </footer>
           </aside>
         )}
       </div>

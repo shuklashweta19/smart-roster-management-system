@@ -48,6 +48,12 @@ export async function GET(req: Request) {
           a.brandProcess.isActive &&
           a.brandProcess.brand.isActive
       );
+      const backupAssignments = emp.assignments.filter(
+        (a) =>
+          a.assignmentType === "BACKUP" &&
+          a.brandProcess.isActive &&
+          a.brandProcess.brand.isActive
+      );
       const activeWorkload = primaryAssignments.reduce(
         (sum, a) => sum + a.brandProcess.workloadWeight,
         0
@@ -62,7 +68,9 @@ export async function GET(req: Request) {
 
       const assignedBrandsMap = new Map<string, { id: string; name: string }>();
       const assignedProcessesMap = new Map<string, { id: string; code: string; name: string }>();
+      const assignedBrandProcessIds: string[] = [];
       for (const a of emp.assignments) {
+        assignedBrandProcessIds.push(a.brandProcess.id);
         assignedBrandsMap.set(a.brandProcess.brand.id, {
           id: a.brandProcess.brand.id,
           name: a.brandProcess.brand.name,
@@ -85,6 +93,8 @@ export async function GET(req: Request) {
         })),
         assignedBrands: Array.from(assignedBrandsMap.values()),
         assignedProcesses: Array.from(assignedProcessesMap.values()),
+        assignedBrandProcessIds,
+        backupCount: backupAssignments.length,
         onApprovedLeave: onLeaveSet.has(emp.id),
         ...bw,
       };
