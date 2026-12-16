@@ -12,6 +12,8 @@ import type {
   SchedulerInput,
 } from "./types";
 
+const ROSTER_TX_OPTIONS = { maxWait: 10000, timeout: 30000 } as const;
+
 /**
  * Loads all employees, brand-process rules, overrides, leaves, and public holidays
  * needed to schedule or validate a given (year, month).
@@ -233,7 +235,7 @@ export async function generateAndPersistRoster(year: number, month: number) {
     });
 
     return rosterMonth;
-  });
+  }, ROSTER_TX_OPTIONS);
 
   return { rosterMonth: saved, plan };
 }
@@ -300,7 +302,7 @@ export async function validateAndPersistRoster(monthKey: string) {
         })),
       });
     }
-  });
+  }, ROSTER_TX_OPTIONS);
 
   return { rosterMonth, conflicts };
 }
@@ -442,7 +444,7 @@ export async function repairAndPersistDays(
         affectedDates,
       },
     });
-  });
+  }, ROSTER_TX_OPTIONS);
 
   return { rosterMonth, repaired };
 }
