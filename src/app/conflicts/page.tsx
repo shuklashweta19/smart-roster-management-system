@@ -22,6 +22,11 @@ import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { formatDateISO } from "@/lib/validators";
 import { formatHumanText } from "@/lib/humanText";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 
 interface ConflictItem {
   id?: string;
@@ -140,8 +145,12 @@ function formatBrandRiskSummary(brandName: string, count: number): string {
 export default function ConflictsPage() {
   const { viewMode, selectedEmployeeId, selectedMonth } = useViewMode();
   const [monthKey, setMonthKey] = useState(selectedMonth || "2026-12");
-  const [data, setData] = useState<RosterSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<RosterSummary | null>(
+    () => getCached<RosterSummary>(`rosterSummary:${monthKey}`) ?? null
+  );
+  const [loading, setLoading] = useState(
+    () => !getCached<RosterSummary>(`rosterSummary:${monthKey}`)
+  );
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -152,8 +161,10 @@ export default function ConflictsPage() {
   const [expandedBrands, setExpandedBrands] = useState<Record<string, boolean>>({});
 
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
-  const [bandwidthList, setBandwidthList] = useState<BandwidthCandidate[]>([]);
-  const [bpMetaMap, setBpMetaMap] = useState<Record<string, BrandProcessMeta>>({});
+  const [bandwidthList, setBandwidthList] = useState<BandwidthCandidate[]>(
+    () => getCached<{ employees?: BandwidthCandidate[] }>("bandwidth:today")?.employees ?? []
+  );
+  const [activeBpMeta, setActiveBpMeta] = useState<BrandProcessMeta | null>(null);
   const [handover, setHandover] = useState<HandoverBrandData | null>(null);
   const [loadingCover, setLoadingCover] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
@@ -169,40 +180,42 @@ export default function ConflictsPage() {
   }, [selectedKey]);
 
   const loadRosterSummary = useCallback(
-    async (targetMonth: string) => {
+    async (targetMonth: string, forceRefresh = false) => {
       setError(null);
+      const cachedSummary = !forceRefresh
+        ? getCached<RosterSummary>(`rosterSummary:${targetMonth}`)
+        : undefined;
+      if (cachedSummary) {
+        setData(cachedSummary);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       try {
-        const [res, bwRes, bRes] = await Promise.all([
-          fetch(`/api/roster?month=${encodeURIComponent(targetMonth)}`, {
-            cache: "no-store",
-          }),
+        const [json, bwJson] = await Promise.all([
+          fetchJsonCached<RosterSummary>(
+            `/api/roster?month=${encodeURIComponent(targetMonth)}`,
+            {
+              key: `rosterSummary:${targetMonth}`,
+              staleAfterMs: 30_000,
+              forceRefresh,
+              onBackgroundUpdate: (updated) => setData(updated),
+            }
+          ),
           viewMode === "MANAGER"
-            ? fetch("/api/bandwidth", { cache: "no-store" })
-            : Promise.resolve(null),
-          viewMode === "MANAGER"
-            ? fetch("/api/brands?viewerRole=Manager", { cache: "no-store" })
+            ? fetchJsonCached<{ employees?: BandwidthCandidate[] }>("/api/bandwidth", {
+                key: "bandwidth:today",
+                staleAfterMs: 30_000,
+                forceRefresh,
+                onBackgroundUpdate: (updated) => {
+                  if (updated?.employees) setBandwidthList(updated.employees);
+                },
+              }).catch(() => null)
             : Promise.resolve(null),
         ]);
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error ?? "Could not load items.");
         setData(json);
-        if (bwRes && bwRes.ok) {
-          const bwJson = await bwRes.json();
-          setBandwidthList(bwJson.employees ?? []);
-        }
-        if (bRes && bRes.ok) {
-          const brandsJson = await bRes.json();
-          const map: Record<string, BrandProcessMeta> = {};
-          for (const b of brandsJson ?? []) {
-            for (const bp of b.brandProcesses ?? []) {
-              map[bp.id] = {
-                id: bp.id,
-                processId: bp.processId,
-                assignments: bp.assignments ?? [],
-              };
-            }
-          }
-          setBpMetaMap(map);
+        if (bwJson?.employees) {
+          setBandwidthList(bwJson.employees);
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load items.");
@@ -215,47 +228,13 @@ export default function ConflictsPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetch(`/api/roster?month=${encodeURIComponent(monthKey)}`).then((r) => r.json()),
-      viewMode === "MANAGER"
-        ? fetch("/api/bandwidth")
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null)
-        : Promise.resolve(null),
-      viewMode === "MANAGER"
-        ? fetch("/api/brands?viewerRole=Manager")
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null)
-        : Promise.resolve(null),
-    ])
-      .then(([json, bwJson, brandsJson]) => {
-        if (!active) return;
-        setData(json);
-        if (bwJson?.employees) setBandwidthList(bwJson.employees);
-        if (Array.isArray(brandsJson)) {
-          const map: Record<string, BrandProcessMeta> = {};
-          for (const b of brandsJson) {
-            for (const bp of b.brandProcesses ?? []) {
-              map[bp.id] = {
-                id: bp.id,
-                processId: bp.processId,
-                assignments: bp.assignments ?? [],
-              };
-            }
-          }
-          setBpMetaMap(map);
-        }
-      })
-      .catch(() => {
-        if (active) setError("Could not reach the schedule service.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void Promise.resolve().then(() => {
+      if (active) void loadRosterSummary(monthKey, false);
+    });
     return () => {
       active = false;
     };
-  }, [monthKey, viewMode]);
+  }, [monthKey, loadRosterSummary]);
 
   const rawConflicts = data?.roster?.conflicts ?? [];
   const scopedConflicts =
@@ -333,26 +312,50 @@ export default function ConflictsPage() {
       if (!activeItem) {
         setSuggestions([]);
         setHandover(null);
+        setActiveBpMeta(null);
         return;
       }
       const bpId = activeItem.brandProcessId ?? activeItem.brandProcess?.id;
       if (!bpId) {
         setSuggestions([]);
         setHandover(null);
+        setActiveBpMeta(null);
         return;
       }
       const dateStr = formatDateISO(activeItem.date);
-      setLoadingCover(true);
-      try {
-        const res = await fetch(
-          `/api/roster/suggestions?month=${encodeURIComponent(
-            monthKey
-          )}&brandProcessId=${encodeURIComponent(bpId)}&date=${encodeURIComponent(dateStr)}`
-        );
-        const json = await res.json();
-        if (!active) return;
+      const sugKey = `suggestions:${monthKey}:${bpId}:${dateStr}`;
+      type SugResponse = {
+        candidates?: SuggestionItem[];
+        brandProcess?: {
+          id?: string;
+          processId?: string;
+          assignedEmployeeIds?: string[];
+          handover?: {
+            brandId: string;
+            brandName: string;
+            contactName: string | null;
+            contactChannel: string | null;
+            handoverTasks: string | null;
+            pendingItems: string | null;
+            notes: string | null;
+          };
+        };
+      };
+      const applySuggestionJson = (json: SugResponse) => {
         setSuggestions(json.candidates ?? []);
-        const h = json.brandProcess?.handover;
+        const bpInfo = json.brandProcess;
+        if (bpInfo?.processId) {
+          setActiveBpMeta({
+            id: bpInfo.id ?? bpId,
+            processId: bpInfo.processId,
+            assignments: (bpInfo.assignedEmployeeIds ?? []).map((employeeId) => ({
+              employeeId,
+            })),
+          });
+        } else {
+          setActiveBpMeta(null);
+        }
+        const h = bpInfo?.handover;
         setHandover(
           h
             ? {
@@ -366,6 +369,31 @@ export default function ConflictsPage() {
               }
             : null
         );
+      };
+
+      const cachedSug = getCached<SugResponse>(sugKey);
+      if (cachedSug) {
+        applySuggestionJson(cachedSug);
+        setLoadingCover(false);
+      } else {
+        setLoadingCover(true);
+      }
+
+      try {
+        const json = await fetchJsonCached<SugResponse>(
+          `/api/roster/suggestions?month=${encodeURIComponent(
+            monthKey
+          )}&brandProcessId=${encodeURIComponent(bpId)}&date=${encodeURIComponent(dateStr)}`,
+          {
+            key: sugKey,
+            staleAfterMs: 30_000,
+            onBackgroundUpdate: (updated) => {
+              if (active) applySuggestionJson(updated);
+            },
+          }
+        );
+        if (!active) return;
+        applySuggestionJson(json);
       } finally {
         if (active) setLoadingCover(false);
       }
@@ -413,7 +441,17 @@ export default function ConflictsPage() {
             }.`
           : "Schedule ready. Everything is covered."
       );
-      await loadRosterSummary(monthKey);
+      invalidateCacheDomains([
+        "roster",
+        "overview",
+        "insights",
+        "history",
+        "leaveCalendar",
+        "suggestions",
+        "bandwidth",
+        "brands",
+      ]);
+      await loadRosterSummary(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not build schedule.");
     } finally {
@@ -431,7 +469,14 @@ export default function ConflictsPage() {
         body: JSON.stringify({ monthKey }),
       });
       if (!res.ok) throw new Error("Check failed.");
-      await loadRosterSummary(monthKey);
+      invalidateCacheDomains([
+        "roster",
+        "overview",
+        "insights",
+        "history",
+        "suggestions",
+      ]);
+      await loadRosterSummary(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Check failed.");
     } finally {
@@ -467,7 +512,16 @@ export default function ConflictsPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not assign cover.");
       setNotice("Cover assigned and schedule updated.");
-      await loadRosterSummary(monthKey);
+      invalidateCacheDomains([
+        "roster",
+        "overview",
+        "insights",
+        "history",
+        "leaveCalendar",
+        "suggestions",
+        "bandwidth",
+      ]);
+      await loadRosterSummary(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not assign cover.");
     } finally {
@@ -503,7 +557,17 @@ export default function ConflictsPage() {
       });
 
       setNotice("Backup person assigned and schedule re-checked.");
-      await loadRosterSummary(monthKey);
+      invalidateCacheDomains([
+        "roster",
+        "overview",
+        "insights",
+        "history",
+        "suggestions",
+        "bandwidth",
+        "brands",
+        "employees",
+      ]);
+      await loadRosterSummary(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not add backup person.");
     } finally {
@@ -1013,7 +1077,7 @@ export default function ConflictsPage() {
                   (activeItem.brandProcessId || activeItem.brandProcess?.id) ? (
                     (() => {
                       const bpId = activeItem.brandProcessId ?? activeItem.brandProcess!.id;
-                      const bpMeta = bpMetaMap[bpId];
+                      const bpMeta = activeBpMeta?.id === bpId ? activeBpMeta : null;
                       const alreadyIds = new Set(
                         (bpMeta?.assignments ?? []).map((a) => a.employeeId)
                       );

@@ -11,6 +11,7 @@ import {
 import { CollapsibleSection, SidePanel } from "@/components/SidePanel";
 import type { BandwidthResult } from "@/lib/workforce";
 import { DAY_NAMES, WEEKLY_OFF_MODE_LABELS } from "@/lib/types";
+import { fetchJsonCached, invalidateCacheDomains } from "@/lib/clientCache";
 
 export interface TeamEmployeeRecord {
   id: string;
@@ -101,23 +102,36 @@ export function EmployeeProfileDrawer({
   const [allocType, setAllocType] = useState<"PRIMARY" | "BACKUP">("PRIMARY");
   const [allocBusy, setAllocBusy] = useState(false);
 
-  const loadDrawerDetails = useCallback(async () => {
+  const loadDrawerDetails = useCallback(async (forceRefresh = false) => {
     if (!employee) return;
     try {
-      const [lvRes, brRes] = await Promise.all([
-        fetch(`/api/leaves?employeeId=${employee.id}`),
-        fetch("/api/brands"),
+      const [allLeaves, brands] = await Promise.all([
+        fetchJsonCached<LeaveItem[]>(`/api/leaves?employeeId=${employee.id}`, {
+          key: `leaves:emp:${employee.id}`,
+          staleAfterMs: 30_000,
+          forceRefresh,
+        }).catch(() => []),
+        fetchJsonCached<
+          Array<{
+            id: string;
+            name: string;
+            brandProcesses?: Array<{
+              id: string;
+              processId: string;
+              workloadWeight: number;
+              process: { code: string };
+            }>;
+          }>
+        >("/api/brands?viewerRole=Manager", {
+          key: "brands:manager",
+          staleAfterMs: 30_000,
+          forceRefresh,
+        }).catch(() => []),
       ]);
-      if (lvRes.ok) {
-        const allLeaves = await lvRes.json();
-        setLeaves(
-          Array.isArray(allLeaves)
-            ? allLeaves.filter((l: { employeeId: string }) => l.employeeId === employee.id)
-            : []
-        );
+      if (Array.isArray(allLeaves)) {
+        setLeaves(allLeaves);
       }
-      if (brRes.ok) {
-        const brands = await brRes.json();
+      if (Array.isArray(brands)) {
         const opts: BrandProcessOption[] = [];
         for (const b of brands) {
           for (const bp of b.brandProcesses ?? []) {
@@ -202,8 +216,17 @@ export function EmployeeProfileDrawer({
       } else {
         setStatusMsg({ type: "ok", text: "Brand assigned within daily capacity." });
         setAllocBpId("");
+        invalidateCacheDomains([
+          "employees",
+          "brands",
+          "bandwidth",
+          "roster",
+          "overview",
+          "insights",
+          "suggestions",
+        ]);
         onDataChanged();
-        await loadDrawerDetails();
+        await loadDrawerDetails(true);
       }
     } finally {
       setAllocBusy(false);

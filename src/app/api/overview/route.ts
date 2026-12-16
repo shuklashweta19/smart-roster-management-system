@@ -1,9 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { formatDateISO } from "@/lib/validators";
+import { getMonthDates } from "@/lib/scheduler/calendar";
+import { computeFairnessScores } from "@/lib/scheduler/insights";
 import {
   classifyRosterConflicts,
   computeEmployeeBandwidth,
+  computeTeamFairnessAverage,
 } from "@/lib/workforce";
 
 export async function GET(req: Request) {
@@ -19,7 +22,7 @@ export async function GET(req: Request) {
       podCount,
       brandCount,
       pendingLeaves,
-      holidaysCount,
+      holidays,
       brandProcesses,
       rosterSummary,
       employeesFull,
@@ -31,31 +34,80 @@ export async function GET(req: Request) {
       prisma.pod.count(),
       prisma.brand.count({ where: { isActive: true } }),
       prisma.leaveRequest.count({ where: { status: "PENDING" } }),
-      prisma.publicHoliday.count(),
+      prisma.publicHoliday.findMany({
+        select: { date: true, name: true, isOptional: true },
+      }),
       prisma.brandProcess.findMany({
         where: { isActive: true, brand: { isActive: true } },
-        include: {
-          brand: { select: { id: true, name: true } },
-          process: { select: { code: true } },
+        select: {
+          id: true,
+          brandId: true,
+          processId: true,
+          calendarType: true,
+          minStaff: true,
+          workloadWeight: true,
+          isActive: true,
+          brand: { select: { id: true, name: true, podId: true } },
+          process: { select: { code: true, name: true } },
           assignments: { select: { assignmentType: true } },
         },
       }),
       requestedMonth
         ? prisma.rosterMonth.findUnique({
             where: { monthKey: requestedMonth },
-            include: { conflicts: true },
+            select: {
+              year: true,
+              month: true,
+              status: true,
+              conflicts: true,
+              dayStatuses: {
+                select: { employeeId: true, date: true, statusCode: true },
+              },
+              brandAssignments: {
+                select: {
+                  brandProcessId: true,
+                  employeeId: true,
+                  date: true,
+                  isReplacement: true,
+                },
+              },
+            },
           })
         : prisma.rosterMonth.findFirst({
             orderBy: { monthKey: "desc" },
-            include: { conflicts: true },
+            select: {
+              year: true,
+              month: true,
+              status: true,
+              conflicts: true,
+              dayStatuses: {
+                select: { employeeId: true, date: true, statusCode: true },
+              },
+              brandAssignments: {
+                select: {
+                  brandProcessId: true,
+                  employeeId: true,
+                  date: true,
+                  isReplacement: true,
+                },
+              },
+            },
           }),
       prisma.employee.findMany({
         orderBy: [{ employeeCode: "asc" }, { name: "asc" }],
-        include: {
+        select: {
+          id: true,
+          name: true,
+          podId: true,
+          isActive: true,
+          weeklyOffMode: true,
+          weeklyOffCount: true,
+          preferredOffDays: true,
+          dailyWorkloadLimit: true,
           pod: { select: { id: true, name: true } },
           assignments: {
             where: { assignmentType: "PRIMARY" },
-            include: {
+            select: {
               brandProcess: {
                 select: {
                   isActive: true,
@@ -205,6 +257,66 @@ export async function GET(req: Request) {
       })),
     };
 
+    const holidaysCount = holidays.length;
+
+    let avgFairness: number | null = null;
+    if (rosterSummary) {
+      const dates = getMonthDates(rosterSummary.year, rosterSummary.month);
+      const monthStartStr = dates[0];
+      const monthEndStr = dates[dates.length - 1];
+      const fairnessScores = computeFairnessScores({
+        dates,
+        employees: employeesFull.map((e) => ({
+          id: e.id,
+          name: e.name,
+          podId: e.podId,
+          isActive: e.isActive,
+          weeklyOffMode: e.weeklyOffMode,
+          weeklyOffCount: e.weeklyOffCount,
+          preferredOffDays: e.preferredOffDays,
+          dailyWorkloadLimit: e.dailyWorkloadLimit,
+          skillProcessIds: [],
+        })),
+        dayStatuses: rosterSummary.dayStatuses.map((s) => ({
+          employeeId: s.employeeId,
+          date: formatDateISO(s.date),
+          statusCode: s.statusCode,
+          isManualOverride: false,
+          notes: null,
+        })),
+        brandAssignments: rosterSummary.brandAssignments.map((a) => ({
+          brandProcessId: a.brandProcessId,
+          employeeId: a.employeeId,
+          date: formatDateISO(a.date),
+          isReplacement: a.isReplacement,
+          isManualOverride: false,
+        })),
+        brandProcesses: brandProcesses.map((bp) => ({
+          id: bp.id,
+          brandId: bp.brandId,
+          brandName: bp.brand.name,
+          brandPodId: bp.brand.podId,
+          processId: bp.processId,
+          processCode: bp.process.code,
+          processName: bp.process.name,
+          calendarType: bp.calendarType,
+          minStaff: bp.minStaff,
+          workloadWeight: bp.workloadWeight,
+          isActive: bp.isActive,
+          overrides: [],
+          assignments: [],
+        })),
+        holidays: holidays
+          .map((h) => ({
+            date: formatDateISO(h.date),
+            name: h.name,
+            isOptional: h.isOptional,
+          }))
+          .filter((h) => h.date >= monthStartStr && h.date <= monthEndStr),
+      });
+      avgFairness = computeTeamFairnessAverage(fairnessScores);
+    }
+
     return NextResponse.json({
       connected: true,
       employeeCount,
@@ -212,6 +324,7 @@ export async function GET(req: Request) {
       brandCount,
       pendingLeaves,
       holidaysCount,
+      avgFairness,
       atRiskBrandCount: brandsMissingBackupMap.size,
       atRiskBrands: Array.from(brandsMissingBackupMap.keys()).sort(),
       rosterStatus: rosterSummary?.status ?? null,

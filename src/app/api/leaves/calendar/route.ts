@@ -23,17 +23,23 @@ export async function GET(req: Request) {
       loadSchedulerInput(year, month),
       prisma.rosterMonth.findUnique({
         where: { monthKey },
-        include: {
-          dayStatuses: { where: { employeeId } },
+        select: {
+          dayStatuses: {
+            select: {
+              employeeId: true,
+              date: true,
+              statusCode: true,
+              isManualOverride: true,
+              notes: true,
+            },
+          },
           brandAssignments: {
-            where: { employeeId },
-            include: {
-              brandProcess: {
-                include: {
-                  brand: { select: { name: true } },
-                  process: { select: { code: true } },
-                },
-              },
+            select: {
+              brandProcessId: true,
+              employeeId: true,
+              date: true,
+              isReplacement: true,
+              isManualOverride: true,
             },
           },
         },
@@ -56,46 +62,58 @@ export async function GET(req: Request) {
       });
     }
 
-    // Load full roster slices needed by leave-friendly analyzer
-    const fullRoster = await prisma.rosterMonth.findUnique({
-      where: { monthKey },
-      include: { dayStatuses: true, brandAssignments: true },
-    });
+    const mappedDayStatuses = roster.dayStatuses.map((s) => ({
+      employeeId: s.employeeId,
+      date: formatDateISO(s.date),
+      statusCode: s.statusCode,
+      isManualOverride: s.isManualOverride,
+      notes: s.notes,
+    }));
+
+    const mappedAssignments = roster.brandAssignments.map((a) => ({
+      brandProcessId: a.brandProcessId,
+      employeeId: a.employeeId,
+      date: formatDateISO(a.date),
+      isReplacement: a.isReplacement,
+      isManualOverride: a.isManualOverride,
+    }));
 
     const days = computeLeaveFriendlyCalendar(
       input,
       {
-        dayStatuses: (fullRoster?.dayStatuses ?? []).map((s) => ({
-          employeeId: s.employeeId,
-          date: formatDateISO(s.date),
-          statusCode: s.statusCode,
-          isManualOverride: s.isManualOverride,
-          notes: s.notes,
-        })),
-        brandAssignments: (fullRoster?.brandAssignments ?? []).map((a) => ({
-          brandProcessId: a.brandProcessId,
-          employeeId: a.employeeId,
-          date: formatDateISO(a.date),
-          isReplacement: a.isReplacement,
-          isManualOverride: a.isManualOverride,
-        })),
+        dayStatuses: mappedDayStatuses,
+        brandAssignments: mappedAssignments,
       },
       employeeId
     );
 
     const statusByDate = new Map(
-      roster.dayStatuses.map((s) => [formatDateISO(s.date), s])
+      mappedDayStatuses
+        .filter((s) => s.employeeId === employeeId)
+        .map((s) => [s.date, s])
     );
+
+    const bpById = new Map(input.brandProcesses.map((bp) => [bp.id, bp]));
+    const empAssignmentsByDate = new Map<
+      string,
+      Array<{ brandName: string; processCode: string; workloadWeight: number }>
+    >();
+    for (const a of mappedAssignments) {
+      if (a.employeeId !== employeeId) continue;
+      const bp = bpById.get(a.brandProcessId);
+      if (!bp) continue;
+      const list = empAssignmentsByDate.get(a.date) ?? [];
+      list.push({
+        brandName: bp.brandName,
+        processCode: bp.processCode,
+        workloadWeight: bp.workloadWeight,
+      });
+      empAssignmentsByDate.set(a.date, list);
+    }
 
     const richDays = days.map((d) => {
       const ds = statusByDate.get(d.date);
-      const dayBrands = roster.brandAssignments
-        .filter((a) => formatDateISO(a.date) === d.date)
-        .map((a) => ({
-          brandName: a.brandProcess.brand.name,
-          processCode: a.brandProcess.process.code,
-          workloadWeight: a.brandProcess.workloadWeight,
-        }));
+      const dayBrands = empAssignmentsByDate.get(d.date) ?? [];
       const workloadPoints = dayBrands.reduce((s, b) => s + b.workloadWeight, 0);
 
       return {

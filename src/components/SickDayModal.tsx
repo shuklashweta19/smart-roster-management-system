@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { X, Thermometer, CheckCircle2, AlertTriangle } from "lucide-react";
 import { HandoverCard, HandoverBrandData } from "./HandoverCard";
 import { StatusBadge } from "./StatusBadge";
+import { invalidateCacheDomains } from "@/lib/clientCache";
 
 interface SuggestionItem {
   employeeId: string;
@@ -111,6 +112,7 @@ export function SickDayModal({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed to confirm sick day.");
+      invalidateCacheDomains(["all"]);
       await onConfirmed();
       onClose();
     } catch (err) {

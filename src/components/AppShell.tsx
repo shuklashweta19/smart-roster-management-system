@@ -26,6 +26,11 @@ import { useViewMode } from "./ViewModeContext";
 import { usePageHeader } from "./PageHeaderContext";
 import { HoverPreviewLink } from "./MotionEffects";
 import { FloatingPopover } from "./FloatingPopover";
+import {
+  fetchJsonCached,
+  invalidateCacheDomains,
+  subscribeCache,
+} from "@/lib/clientCache";
 
 interface NavItem {
   href: string;
@@ -163,6 +168,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not reset demo data.");
+      invalidateCacheDomains(["all"]);
       localStorage.removeItem("roster_selected_emp");
       setResetConfirmOpen(false);
       window.location.reload();
@@ -220,20 +226,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const cacheKey = `overview:${selectedMonth}`;
+    const applyOverview = (data: {
+      monthGapsCount?: number;
+      todayGapsCount?: number;
+      ruleIssuesCount?: number;
+      atRiskBrandCount?: number;
+    } | null) => {
+      if (!active || !data) return;
+      const count = Number(
+        (data?.monthGapsCount ?? data?.todayGapsCount ?? 0) +
+          (data?.ruleIssuesCount ?? 0) +
+          (data?.atRiskBrandCount ?? 0)
+      );
+      setAttentionCount(Number.isFinite(count) ? count : 0);
+    };
+
+    const unsubscribe = subscribeCache<{
+      monthGapsCount?: number;
+      todayGapsCount?: number;
+      ruleIssuesCount?: number;
+      atRiskBrandCount?: number;
+    }>(cacheKey, applyOverview);
+
     const run = async () => {
       try {
-        const res = await fetch(
-          `/api/overview?month=${encodeURIComponent(selectedMonth)}`
-        );
-        if (active && res.ok) {
-          const data = await res.json();
-          const count = Number(
-            (data?.monthGapsCount ?? data?.todayGapsCount ?? 0) +
-              (data?.ruleIssuesCount ?? 0) +
-              (data?.atRiskBrandCount ?? 0)
-          );
-          setAttentionCount(Number.isFinite(count) ? count : 0);
-        }
+        const data = await fetchJsonCached<{
+          monthGapsCount?: number;
+          todayGapsCount?: number;
+          ruleIssuesCount?: number;
+          atRiskBrandCount?: number;
+        }>(`/api/overview?month=${encodeURIComponent(selectedMonth)}`, {
+          key: cacheKey,
+          staleAfterMs: 30_000,
+          onBackgroundUpdate: applyOverview,
+        });
+        applyOverview(data);
       } catch {
         // Silent
       }
@@ -241,8 +269,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void run();
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [selectedMonth, pathname]);
+  }, [selectedMonth]);
 
   const renderNavLink = (item: NavItem, isCompact: boolean) => {
     const isActive =

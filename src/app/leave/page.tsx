@@ -26,6 +26,11 @@ import {
 import { LEAVE_STATUS_LABELS, LEAVE_TYPE_LABELS } from "@/lib/types";
 import { formatDateISO } from "@/lib/validators";
 import { formatHumanText } from "@/lib/humanText";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 
 interface LeaveItem {
   id: string;
@@ -82,10 +87,16 @@ export default function LeavePage() {
   const [tab, setTab] = useState<"leaves" | "calendar" | "holidays" | "compoffs">(
     "leaves"
   );
-  const [leaves, setLeaves] = useState<LeaveItem[]>([]);
-  const [compOffs, setCompOffs] = useState<CompOffItem[]>([]);
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [leaves, setLeaves] = useState<LeaveItem[]>(
+    () => getCached<LeaveItem[]>("leaves:all") ?? []
+  );
+  const [compOffs, setCompOffs] = useState<CompOffItem[]>(
+    () => getCached<CompOffItem[]>("compOffs:all") ?? []
+  );
+  const [holidays, setHolidays] = useState<HolidayItem[]>(
+    () => getCached<HolidayItem[]>("holidays:all") ?? []
+  );
+  const [loading, setLoading] = useState(() => !getCached<LeaveItem[]>("leaves:all"));
   const [error, setError] = useState<string | null>(null);
 
   // Leave modal
@@ -136,66 +147,81 @@ export default function LeavePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [leaveModalOpen]);
 
-  const loadAll = useCallback(async () => {
+  const loadLeaves = useCallback(async (forceRefresh = false) => {
     setError(null);
+    const cached = !forceRefresh ? getCached<LeaveItem[]>("leaves:all") : undefined;
+    if (cached) {
+      setLeaves(cached);
+      setLoading(false);
+    }
     try {
-      const [lRes, cRes, hRes] = await Promise.all([
-        fetch("/api/leaves"),
-        fetch("/api/comp-offs"),
-        fetch("/api/holidays"),
-      ]);
-      if (!lRes.ok || !cRes.ok || !hRes.ok) {
-        throw new Error("Failed to load leave, comp-off, and holiday data.");
-      }
-      const [lData, cData, hData] = await Promise.all([
-        lRes.json(),
-        cRes.json(),
-        hRes.json(),
-      ]);
+      const lData = await fetchJsonCached<LeaveItem[]>("/api/leaves", {
+        key: "leaves:all",
+        staleAfterMs: 30_000,
+        forceRefresh,
+        onBackgroundUpdate: setLeaves,
+      });
       setLeaves(lData);
-      setCompOffs(cData);
-      setHolidays(hData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load data.");
+      setError(err instanceof Error ? err.message : "Failed to load leave requests.");
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const loadHolidays = useCallback(async (forceRefresh = false) => {
+    try {
+      const hData = await fetchJsonCached<HolidayItem[]>("/api/holidays", {
+        key: "holidays:all",
+        staleAfterMs: 60_000,
+        forceRefresh,
+        onBackgroundUpdate: setHolidays,
+      });
+      setHolidays(hData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load holidays.");
+    }
+  }, []);
+
+  const loadCompOffs = useCallback(async (forceRefresh = false) => {
+    try {
+      const cData = await fetchJsonCached<CompOffItem[]>("/api/comp-offs", {
+        key: "compOffs:all",
+        staleAfterMs: 60_000,
+        forceRefresh,
+        onBackgroundUpdate: setCompOffs,
+      });
+      setCompOffs(cData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load comp-offs.");
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    (async () => {
-      try {
-        const [lRes, cRes, hRes] = await Promise.all([
-          fetch("/api/leaves"),
-          fetch("/api/comp-offs"),
-          fetch("/api/holidays"),
-        ]);
-        if (!active) return;
-        if (!lRes.ok || !cRes.ok || !hRes.ok) {
-          throw new Error("Failed to load leave, comp-off, and holiday data.");
-        }
-        const [lData, cData, hData] = await Promise.all([
-          lRes.json(),
-          cRes.json(),
-          hRes.json(),
-        ]);
-        if (!active) return;
-        setLeaves(lData);
-        setCompOffs(cData);
-        setHolidays(hData);
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Failed to load data.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
+    void Promise.resolve().then(() => {
+      if (active) void loadLeaves(false);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadLeaves]);
+
+  useEffect(() => {
+    if (tab !== "holidays" && tab !== "compoffs" && !leaveModalOpen) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (tab === "holidays") {
+        void loadHolidays(false);
+      } else if (tab === "compoffs" || leaveModalOpen) {
+        void loadCompOffs(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [tab, leaveModalOpen, loadHolidays, loadCompOffs]);
 
   const effectiveCalEmployee =
     viewMode === "EMPLOYEE" && selectedEmployeeId
@@ -205,15 +231,37 @@ export default function LeavePage() {
   useEffect(() => {
     if (tab !== "calendar" || !effectiveCalEmployee) return;
     let active = true;
+    const calKey = `leaveCalendar:${effectiveCalEmployee}:${calMonth}`;
+
     (async () => {
       await Promise.resolve();
       if (!active) return;
-      setCalLoading(true);
+      const cachedCal = getCached<{ rosterExists: boolean; richDays: EmployeeCalendarDayInfo[] }>(
+        calKey
+      );
+      if (cachedCal) {
+        setCalExists(Boolean(cachedCal.rosterExists));
+        setRichCalDays(cachedCal.richDays ?? []);
+        setCalLoading(false);
+      } else {
+        setCalLoading(true);
+      }
       try {
-        const res = await fetch(
-          `/api/leaves/calendar?employeeId=${encodeURIComponent(effectiveCalEmployee)}&month=${encodeURIComponent(calMonth)}`
+        const json = await fetchJsonCached<{
+          rosterExists: boolean;
+          richDays: EmployeeCalendarDayInfo[];
+        }>(
+          `/api/leaves/calendar?employeeId=${encodeURIComponent(effectiveCalEmployee)}&month=${encodeURIComponent(calMonth)}`,
+          {
+            key: calKey,
+            staleAfterMs: 30_000,
+            onBackgroundUpdate: (updated) => {
+              if (!active) return;
+              setCalExists(Boolean(updated.rosterExists));
+              setRichCalDays(updated.richDays ?? []);
+            },
+          }
         );
-        const json = await res.json();
         if (!active) return;
         setCalExists(Boolean(json.rosterExists));
         setRichCalDays(json.richDays ?? []);
@@ -288,7 +336,17 @@ export default function LeavePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to submit leave request.");
       setLeaveModalOpen(false);
-      await loadAll();
+      invalidateCacheDomains([
+        "leaves",
+        "compOffs",
+        "leaveCalendar",
+        "overview",
+        "roster",
+        "insights",
+        "bandwidth",
+        "history",
+      ]);
+      await loadLeaves(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to submit leave.");
     } finally {
@@ -311,7 +369,17 @@ export default function LeavePage() {
       setError(data.error ?? "Failed to update leave status.");
       return;
     }
-    await loadAll();
+    invalidateCacheDomains([
+      "leaves",
+      "compOffs",
+      "leaveCalendar",
+      "overview",
+      "roster",
+      "insights",
+      "bandwidth",
+      "history",
+    ]);
+    await loadLeaves(true);
   };
 
   const deleteLeave = async (id: string) => {
@@ -321,7 +389,17 @@ export default function LeavePage() {
       setError("Failed to delete leave request.");
       return;
     }
-    await loadAll();
+    invalidateCacheDomains([
+      "leaves",
+      "compOffs",
+      "leaveCalendar",
+      "overview",
+      "roster",
+      "insights",
+      "bandwidth",
+      "history",
+    ]);
+    await loadLeaves(true);
   };
 
   const addHoliday = async (e: React.FormEvent) => {
@@ -338,7 +416,8 @@ export default function LeavePage() {
       return;
     }
     setHolidayForm({ date: "", name: "", isOptional: false });
-    await loadAll();
+    invalidateCacheDomains(["holidays", "roster", "overview", "insights", "leaveCalendar"]);
+    await loadHolidays(true);
   };
 
   const deleteHoliday = async (id: string) => {
@@ -347,7 +426,8 @@ export default function LeavePage() {
       setError("Failed to delete holiday.");
       return;
     }
-    await loadAll();
+    invalidateCacheDomains(["holidays", "roster", "overview", "insights", "leaveCalendar"]);
+    await loadHolidays(true);
   };
 
   const addCompOff = async (e: React.FormEvent) => {
@@ -364,7 +444,8 @@ export default function LeavePage() {
       return;
     }
     setCompOffForm({ employeeId: "", earnedDate: "", reason: "" });
-    await loadAll();
+    invalidateCacheDomains(["compOffs", "leaves", "roster", "overview"]);
+    await loadCompOffs(true);
   };
 
   const visibleLeaves =
@@ -441,13 +522,13 @@ export default function LeavePage() {
           {
             id: "holidays",
             label: "Holidays",
-            count: holidays.length,
+            count: holidays.length > 0 ? holidays.length : undefined,
             icon: CalendarCheck,
           },
           {
             id: "compoffs",
             label: "Comp-offs",
-            count: visibleCompOffs.length,
+            count: visibleCompOffs.length > 0 ? visibleCompOffs.length : undefined,
             icon: Award,
           },
         ]}

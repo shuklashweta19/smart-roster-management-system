@@ -24,7 +24,11 @@ import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { SickDayModal } from "@/components/SickDayModal";
 import { FloatingPopover } from "@/components/FloatingPopover";
 import { formatHumanText } from "@/lib/humanText";
-import { computeTeamFairnessAverage } from "@/lib/workforce";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 import {
   AnimatedNumber,
   AnimatedProgressBar,
@@ -47,6 +51,7 @@ interface OverviewData {
   podCount?: number;
   brandCount?: number;
   pendingLeaves?: number;
+  avgFairness?: number | null;
   atRiskBrandCount?: number;
   rosterStatus?: "DRAFT" | "PUBLISHED" | null;
   todayGapsCount?: number;
@@ -79,66 +84,73 @@ interface OverviewData {
 export default function DashboardPage() {
   const router = useRouter();
   const { viewMode, employees, selectedMonth } = useViewMode();
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [avgFairness, setAvgFairness] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = `overview:${selectedMonth}`;
+  const [data, setData] = useState<OverviewData | null>(() =>
+    getCached<OverviewData>(cacheKey) ?? null
+  );
+  const [loading, setLoading] = useState(() => !getCached<OverviewData>(cacheKey));
   const [sickDayOpen, setSickDayOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const quickMenuBtnRef = useRef<HTMLButtonElement>(null);
 
-  const refreshDashboard = useCallback(async () => {
-    if (viewMode === "EMPLOYEE") return;
-    const params = new URLSearchParams({ month: selectedMonth });
-    try {
-      const [ovRes, insRes] = await Promise.all([
-        fetch(`/api/overview?${params.toString()}`),
-        fetch(`/api/insights?month=${encodeURIComponent(selectedMonth)}`),
-      ]);
-      if (ovRes.ok) setData(await ovRes.json());
-      if (insRes.ok) {
-        const ins = await insRes.json();
-        setAvgFairness(computeTeamFairnessAverage(ins?.fairnessScores));
+  const loadDashboard = useCallback(
+    async (forceRefresh = false) => {
+      if (viewMode === "EMPLOYEE") return;
+      const key = `overview:${selectedMonth}`;
+      const cached = !forceRefresh ? getCached<OverviewData>(key) : undefined;
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
-    } catch {
-      setData({ connected: false, error: "Could not load your dashboard right now." });
-    } finally {
-      setLoading(false);
-    }
-  }, [viewMode, selectedMonth]);
+      try {
+        const fresh = await fetchJsonCached<OverviewData>(
+          `/api/overview?month=${encodeURIComponent(selectedMonth)}`,
+          {
+            key,
+            staleAfterMs: 30_000,
+            forceRefresh,
+            onBackgroundUpdate: (updated) => setData(updated),
+          }
+        );
+        setData(fresh);
+      } catch {
+        setData((prev) =>
+          prev ?? { connected: false, error: "Could not load your dashboard right now." }
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [viewMode, selectedMonth]
+  );
+
+  const refreshDashboard = useCallback(async () => {
+    invalidateCacheDomains([
+      "overview",
+      "roster",
+      "insights",
+      "history",
+      "leaves",
+      "employees",
+    ]);
+    await loadDashboard(true);
+  }, [loadDashboard]);
 
   useEffect(() => {
     if (viewMode === "EMPLOYEE") {
       router.replace("/roster");
       return;
     }
-
     let active = true;
-    const params = new URLSearchParams({ month: selectedMonth });
-
-    Promise.all([
-      fetch(`/api/overview?${params.toString()}`).then((r) => r.json()),
-      fetch(`/api/insights?month=${encodeURIComponent(selectedMonth)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-    ])
-      .then(([ov, ins]) => {
-        if (!active) return;
-        setData(ov);
-        setAvgFairness(computeTeamFairnessAverage(ins?.fairnessScores));
-      })
-      .catch(() => {
-        if (active) {
-          setData({ connected: false, error: "Could not load your dashboard right now." });
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-
+    void Promise.resolve().then(() => {
+      if (active) void loadDashboard(false);
+    });
     return () => {
       active = false;
     };
-  }, [viewMode, selectedMonth, router]);
+  }, [viewMode, router, loadDashboard]);
 
   const todayDisplay = new Date().toLocaleDateString("en-US", {
     weekday: "short",
@@ -489,8 +501,8 @@ export default function DashboardPage() {
           <div className="flex items-end justify-between pt-2 border-t border-[var(--border-subtle)]">
             <div>
               <p className="font-display text-3xl sm:text-4xl font-extrabold text-[var(--text-primary)]">
-                {avgFairness !== null ? (
-                  <AnimatedNumber value={avgFairness} suffix=" / 100" />
+                {data?.avgFairness !== null && data?.avgFairness !== undefined ? (
+                  <AnimatedNumber value={data.avgFairness} suffix=" / 100" />
                 ) : (
                   "—"
                 )}

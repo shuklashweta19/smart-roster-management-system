@@ -7,6 +7,11 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { formatHumanText } from "@/lib/humanText";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 
 interface HistoryEntry {
   id: string;
@@ -17,11 +22,17 @@ interface HistoryEntry {
   summary: string;
   reason: string | null;
   affectedDates: string[];
-  beforeSnapshot: unknown;
+  hasUndoSnapshot?: boolean;
+  beforeSnapshot?: unknown;
   isUndone: boolean;
   undoneAt: string | null;
   createdAt: string;
   rosterMonth: { monthKey: string; status: string } | null;
+}
+
+interface PaginatedHistoryResponse {
+  entries: HistoryEntry[];
+  hasMore: boolean;
 }
 
 function humanActionLabel(type: string) {
@@ -62,32 +73,62 @@ function formatMonthOption(ym: string) {
 
 export default function HistoryPage() {
   const { viewMode, selectedMonth } = useViewMode();
-  const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [monthFilter, setMonthFilter] = useState("");
+  const historyCacheKey = `history:${monthFilter || "all"}:30`;
+  const [entries, setEntries] = useState<HistoryEntry[]>(
+    () => getCached<PaginatedHistoryResponse>(historyCacheKey)?.entries ?? []
+  );
+  const [hasMore, setHasMore] = useState(
+    () => getCached<PaginatedHistoryResponse>(historyCacheKey)?.hasMore ?? false
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
   const [knownMonths, setKnownMonths] = useState<string[]>([]);
   const [expandedBuildGroups, setExpandedBuildGroups] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !getCached<PaginatedHistoryResponse>(historyCacheKey)
+  );
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistory = useCallback(async (month: string) => {
+  const loadHistory = useCallback(async (month: string, forceRefresh = false) => {
     setError(null);
+    const key = `history:${month || "all"}:30`;
+    const cached = !forceRefresh
+      ? getCached<PaginatedHistoryResponse>(key)
+      : undefined;
+    if (cached) {
+      setEntries(cached.entries);
+      setHasMore(cached.hasMore);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      const query = month ? `?month=${encodeURIComponent(month)}` : "";
-      const res = await fetch(`/api/history${query}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Could not load history.");
-      setEntries(json);
-      if (Array.isArray(json)) {
-        const discovered = json
-          .map((e: HistoryEntry) => e.rosterMonth?.monthKey)
-          .filter((v): v is string => Boolean(v));
-        if (discovered.length > 0) {
-          setKnownMonths((prev) =>
-            Array.from(new Set([...prev, ...discovered])).sort().reverse()
-          );
+      const qs = new URLSearchParams({ paginated: "1", limit: "30", offset: "0" });
+      if (month) qs.set("month", month);
+      const json = await fetchJsonCached<PaginatedHistoryResponse>(
+        `/api/history?${qs.toString()}`,
+        {
+          key,
+          staleAfterMs: 30_000,
+          forceRefresh,
+          onBackgroundUpdate: (updated) => {
+            setEntries(updated.entries);
+            setHasMore(updated.hasMore);
+          },
         }
+      );
+      setEntries(json.entries);
+      setHasMore(json.hasMore);
+      const discovered = json.entries
+        .map((e) => e.rosterMonth?.monthKey)
+        .filter((v): v is string => Boolean(v));
+      if (discovered.length > 0) {
+        setKnownMonths((prev) =>
+          Array.from(new Set([...prev, ...discovered])).sort().reverse()
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load history.");
@@ -96,37 +137,41 @@ export default function HistoryPage() {
     }
   }, []);
 
+  const loadMoreHistory = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const qs = new URLSearchParams({
+        paginated: "1",
+        limit: "30",
+        offset: String(entries.length),
+      });
+      if (monthFilter) qs.set("month", monthFilter);
+      const res = await fetch(`/api/history?${qs.toString()}`);
+      const json = (await res.json()) as PaginatedHistoryResponse & { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "Could not load older entries.");
+      setEntries((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const next = json.entries.filter((item) => !seen.has(item.id));
+        return [...prev, ...next];
+      });
+      setHasMore(Boolean(json.hasMore));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load older entries.");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    const query = monthFilter ? `?month=${encodeURIComponent(monthFilter)}` : "";
-    fetch(`/api/history${query}`)
-      .then((r) => r.json())
-      .then((json) => {
-        if (!active) return;
-        if (Array.isArray(json)) {
-          setEntries(json);
-          const discovered = json
-            .map((e: HistoryEntry) => e.rosterMonth?.monthKey)
-            .filter((v): v is string => Boolean(v));
-          if (discovered.length > 0) {
-            setKnownMonths((prev) =>
-              Array.from(new Set([...prev, ...discovered])).sort().reverse()
-            );
-          }
-        } else {
-          setError(json.error ?? "Could not load history.");
-        }
-      })
-      .catch(() => {
-        if (active) setError("Could not reach history service.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void Promise.resolve().then(() => {
+      if (active) void loadHistory(monthFilter, false);
+    });
     return () => {
       active = false;
     };
-  }, [monthFilter]);
+  }, [monthFilter, loadHistory]);
 
   const handleUndo = async (id: string) => {
     setUndoingId(id);
@@ -150,7 +195,8 @@ export default function HistoryPage() {
           notes > 0 ? `, ${notes} ${notes === 1 ? "note" : "notes"}` : ""
         }).`
       );
-      await loadHistory(monthFilter);
+      invalidateCacheDomains(["all"]);
+      await loadHistory(monthFilter, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not undo change.");
     } finally {
@@ -394,7 +440,7 @@ export default function HistoryPage() {
             const entry = block.entry;
             const isReversible =
               viewMode === "MANAGER" &&
-              Boolean(entry.beforeSnapshot) &&
+              Boolean(entry.hasUndoSnapshot ?? entry.beforeSnapshot) &&
               !entry.isUndone;
 
             return (
@@ -457,6 +503,19 @@ export default function HistoryPage() {
             );
           })}
         </ol>
+      )}
+
+      {!loading && hasMore && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadMoreHistory()}
+            className="rounded-full border border-[var(--border-subtle)] bg-white px-5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-50"
+          >
+            {loadingMore ? "Loading..." : "Load more history"}
+          </button>
+        </div>
       )}
     </div>
   );

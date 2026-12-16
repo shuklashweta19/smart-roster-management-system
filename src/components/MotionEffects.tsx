@@ -256,18 +256,25 @@ export function AnimatedNumber({
   suffix?: string;
 }) {
   const reduced = useReducedMotion();
-  const [display, setDisplay] = useState(value);
+  const numRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (reduced) return;
+    const el = numRef.current;
+    if (!el) return;
+    if (reduced) {
+      el.textContent = String(value);
+      return;
+    }
     let frame = 0;
-    const duration = 480;
+    const duration = 360;
     const start = performance.now();
 
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(Math.round(value * eased));
+      if (numRef.current) {
+        numRef.current.textContent = String(Math.round(value * eased));
+      }
       if (t < 1) {
         frame = requestAnimationFrame(step);
       }
@@ -277,10 +284,9 @@ export function AnimatedNumber({
     return () => cancelAnimationFrame(frame);
   }, [value, reduced]);
 
-  const shown = reduced ? value : display;
   return (
     <>
-      {shown}
+      <span ref={numRef}>{value}</span>
       {suffix}
     </>
   );

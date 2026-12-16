@@ -9,6 +9,7 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const monthKey = searchParams.get("month") ?? "2026-12";
     const includeGrid = searchParams.get("full") === "1";
+    const scopeEmployeeId = searchParams.get("employeeId");
 
     if (!/^\d{4}-\d{2}$/.test(monthKey)) {
       return jsonError("Month parameter must be in YYYY-MM format.");
@@ -18,6 +19,14 @@ export async function GET(req: Request) {
       where: { monthKey },
       include: {
         conflicts: {
+          where: scopeEmployeeId
+            ? {
+                OR: [
+                  { employeeId: scopeEmployeeId },
+                  { brandProcess: { assignments: { some: { employeeId: scopeEmployeeId } } } },
+                ],
+              }
+            : undefined,
           orderBy: [{ severity: "asc" }, { date: "asc" }],
           include: {
             brandProcess: {
@@ -62,35 +71,78 @@ export async function GET(req: Request) {
       leaves,
     ] = await Promise.all([
       prisma.rosterDayStatus.findMany({
-        where: { rosterMonthId: roster.id },
+        where: scopeEmployeeId
+          ? { rosterMonthId: roster.id, employeeId: scopeEmployeeId }
+          : { rosterMonthId: roster.id },
+        select: {
+          employeeId: true,
+          date: true,
+          statusCode: true,
+          isManualOverride: true,
+          notes: true,
+        },
       }),
       prisma.rosterBrandAssignment.findMany({
-        where: { rosterMonthId: roster.id },
+        where: scopeEmployeeId
+          ? { rosterMonthId: roster.id, employeeId: scopeEmployeeId }
+          : { rosterMonthId: roster.id },
+        select: {
+          brandProcessId: true,
+          employeeId: true,
+          date: true,
+          isReplacement: true,
+          isManualOverride: true,
+        },
       }),
       prisma.employee.findMany({
-        where: { isActive: true },
+        where: scopeEmployeeId
+          ? { id: scopeEmployeeId, isActive: true }
+          : { isActive: true },
         orderBy: [{ pod: { name: "asc" } }, { name: "asc" }],
-        include: {
+        select: {
+          id: true,
+          name: true,
+          podId: true,
+          dailyWorkloadLimit: true,
           pod: { select: { id: true, name: true } },
-          skills: { select: { processId: true, proficiency: true } },
+          skills: { select: { processId: true } },
         },
       }),
       prisma.pod.findMany({
         orderBy: { name: "asc" },
         select: { id: true, name: true, leadId: true },
       }),
-      prisma.process.findMany({ orderBy: { code: "asc" } }),
+      prisma.process.findMany({
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
       prisma.brand.findMany({
         where: { isActive: true },
         orderBy: { name: "asc" },
-        include: {
+        select: {
+          id: true,
+          name: true,
+          podId: true,
           pod: { select: { id: true, name: true } },
           brandProcesses: {
             where: { isActive: true },
-            include: {
-              process: true,
+            select: {
+              id: true,
+              brandId: true,
+              processId: true,
+              calendarType: true,
+              minStaff: true,
+              workloadWeight: true,
+              isActive: true,
+              process: { select: { id: true, code: true, name: true } },
               overrides: {
                 where: { date: { gte: monthStart, lte: monthEnd } },
+                select: {
+                  date: true,
+                  isOpen: true,
+                  minStaffOverride: true,
+                  reason: true,
+                },
               },
               assignments: {
                 select: { employeeId: true, assignmentType: true, priority: true },
@@ -102,12 +154,27 @@ export async function GET(req: Request) {
       prisma.publicHoliday.findMany({
         where: { date: { gte: monthStart, lte: monthEnd } },
         orderBy: { date: "asc" },
+        select: { id: true, date: true, name: true, isOptional: true },
       }),
       prisma.leaveRequest.findMany({
-        where: {
-          status: "APPROVED",
-          startDate: { lte: monthEnd },
-          endDate: { gte: monthStart },
+        where: scopeEmployeeId
+          ? {
+              status: "APPROVED",
+              employeeId: scopeEmployeeId,
+              startDate: { lte: monthEnd },
+              endDate: { gte: monthStart },
+            }
+          : {
+              status: "APPROVED",
+              startDate: { lte: monthEnd },
+              endDate: { gte: monthStart },
+            },
+        select: {
+          id: true,
+          employeeId: true,
+          startDate: true,
+          endDate: true,
+          leaveType: true,
         },
       }),
     ]);
@@ -117,7 +184,6 @@ export async function GET(req: Request) {
       roster,
       dates,
       dayStatuses: dayStatuses.map((ds) => ({
-        id: ds.id,
         employeeId: ds.employeeId,
         date: formatDateISO(ds.date),
         statusCode: ds.statusCode,
@@ -125,7 +191,6 @@ export async function GET(req: Request) {
         notes: ds.notes,
       })),
       brandAssignments: brandAssignments.map((a) => ({
-        id: a.id,
         brandProcessId: a.brandProcessId,
         employeeId: a.employeeId,
         date: formatDateISO(a.date),

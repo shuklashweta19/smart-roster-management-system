@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { fetchJsonCached, invalidateCacheDomains } from "@/lib/clientCache";
 
 export type ViewMode = "MANAGER" | "EMPLOYEE";
 
@@ -38,9 +39,20 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
 
   const refreshEmployees = async () => {
     try {
-      const res = await fetch("/api/employees");
-      if (!res.ok) return;
-      const data = await res.json();
+      invalidateCacheDomains(["employees"]);
+      const data = await fetchJsonCached<
+        Array<{
+          id: string;
+          employeeCode?: string | null;
+          name: string;
+          roleTitle: string;
+          pod?: { name?: string | null } | null;
+        }>
+      >("/api/employees?minimal=1", {
+        key: "employees:minimal",
+        forceRefresh: true,
+        staleAfterMs: 60_000,
+      });
       if (Array.isArray(data)) {
         const mapped: SimpleEmployee[] = data.map((e) => ({
           id: e.id,
@@ -67,37 +79,45 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
       const savedMode = localStorage.getItem("roster_view_mode");
       const savedEmp = localStorage.getItem("roster_selected_emp");
       const savedMonth = localStorage.getItem("roster_selected_month");
+      if (savedMode === "MANAGER" || savedMode === "EMPLOYEE") {
+        setViewModeState(savedMode);
+      }
+      if (savedEmp) {
+        setSelectedEmployeeIdState(savedEmp);
+      }
+      if (savedMonth && /^\d{4}-\d{2}$/.test(savedMonth)) {
+        setSelectedMonthState(savedMonth);
+      }
       try {
-        const res = await fetch("/api/employees");
+        const data = await fetchJsonCached<
+          Array<{
+            id: string;
+            employeeCode?: string | null;
+            name: string;
+            roleTitle: string;
+            pod?: { name?: string | null } | null;
+          }>
+        >("/api/employees?minimal=1", {
+          key: "employees:minimal",
+          staleAfterMs: 60_000,
+        });
         if (!active) return;
-        if (savedMode === "MANAGER" || savedMode === "EMPLOYEE") {
-          setViewModeState(savedMode);
-        }
-        if (savedEmp) {
-          setSelectedEmployeeIdState(savedEmp);
-        }
-        if (savedMonth && /^\d{4}-\d{2}$/.test(savedMonth)) {
-          setSelectedMonthState(savedMonth);
-        }
-        if (res.ok) {
-          const data = await res.json();
-          if (active && Array.isArray(data)) {
-            const mapped: SimpleEmployee[] = data.map((e) => ({
-              id: e.id,
-              employeeCode: e.employeeCode ?? null,
-              name: e.name,
-              roleTitle: e.roleTitle,
-              podName: e.pod?.name ?? null,
-            }));
-            setEmployees(mapped);
-            setSelectedEmployeeIdState((prev) => {
-              if (prev && mapped.some((m) => m.id === prev)) return prev;
-              const defaultManish = mapped.find((m) => m.name === "Manish Tiwari");
-              return savedEmp && mapped.some((m) => m.id === savedEmp)
-                ? savedEmp
-                : defaultManish?.id ?? mapped[0]?.id ?? "";
-            });
-          }
+        if (Array.isArray(data)) {
+          const mapped: SimpleEmployee[] = data.map((e) => ({
+            id: e.id,
+            employeeCode: e.employeeCode ?? null,
+            name: e.name,
+            roleTitle: e.roleTitle,
+            podName: e.pod?.name ?? null,
+          }));
+          setEmployees(mapped);
+          setSelectedEmployeeIdState((prev) => {
+            if (prev && mapped.some((m) => m.id === prev)) return prev;
+            const defaultManish = mapped.find((m) => m.name === "Manish Tiwari");
+            return savedEmp && mapped.some((m) => m.id === savedEmp)
+              ? savedEmp
+              : defaultManish?.id ?? mapped[0]?.id ?? "";
+          });
         }
       } catch {
         // Ignore silent preload failure if DB is not yet migrated

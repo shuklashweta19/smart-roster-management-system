@@ -5,8 +5,26 @@ import { validateWeeklyOffPattern } from "@/lib/validators";
 import { computeEmployeeBandwidth } from "@/lib/workforce";
 import { SkillProficiency, WeeklyOffMode } from "@prisma/client";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const { searchParams } = new URL(req.url);
+    const minimal = searchParams.get("minimal") === "1";
+
+    if (minimal) {
+      const minimalEmployees = await prisma.employee.findMany({
+        orderBy: [{ pod: { name: "asc" } }, { employeeCode: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          employeeCode: true,
+          name: true,
+          roleTitle: true,
+          isActive: true,
+          pod: { select: { name: true } },
+        },
+      });
+      return NextResponse.json(minimalEmployees);
+    }
+
     const todayIso = new Date().toISOString().slice(0, 10);
     const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
 

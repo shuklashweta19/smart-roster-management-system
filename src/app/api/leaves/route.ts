@@ -9,6 +9,12 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const employeeId = searchParams.get("employeeId");
     const status = searchParams.get("status") as LeaveStatus | null;
+    const limitParam = searchParams.get("limit");
+    const offsetParam = searchParams.get("offset");
+    const take = limitParam
+      ? Math.min(200, Math.max(1, Number(limitParam) || 50))
+      : undefined;
+    const skip = offsetParam ? Math.max(0, Number(offsetParam) || 0) : undefined;
 
     const leaves = await prisma.leaveRequest.findMany({
       where: {
@@ -16,16 +22,31 @@ export async function GET(req: Request) {
         ...(status ? { status } : {}),
       },
       orderBy: [{ status: "asc" }, { startDate: "asc" }],
-      include: {
+      take,
+      skip,
+      select: {
+        id: true,
+        employeeId: true,
+        startDate: true,
+        endDate: true,
+        leaveType: true,
+        status: true,
+        reason: true,
+        createdAt: true,
         employee: {
           select: {
             id: true,
             name: true,
-            email: true,
             pod: { select: { id: true, name: true } },
           },
         },
-        compOff: true,
+        compOff: {
+          select: {
+            id: true,
+            earnedDate: true,
+            status: true,
+          },
+        },
       },
     });
     return NextResponse.json(leaves);

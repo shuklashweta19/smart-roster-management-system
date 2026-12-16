@@ -20,9 +20,14 @@ import {
   EmployeeProfileDrawer,
   type TeamEmployeeRecord,
 } from "@/components/EmployeeProfileDrawer";
-import { MagneticWrap, TiltCard } from "@/components/MotionEffects";
+import { MagneticWrap } from "@/components/MotionEffects";
 import { FloatingPopover } from "@/components/FloatingPopover";
 import { DAY_NAMES, WEEKLY_OFF_MODE_LABELS } from "@/lib/types";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 
 interface ProcessItem {
   id: string;
@@ -51,11 +56,45 @@ interface FairnessRow {
 
 export default function TeamPage() {
   const { viewMode, selectedEmployeeId, selectedMonth, refreshEmployees } = useViewMode();
-  const [employees, setEmployees] = useState<TeamEmployeeRecord[]>([]);
-  const [pods, setPods] = useState<PodItem[]>([]);
-  const [processes, setProcesses] = useState<ProcessItem[]>([]);
-  const [fairnessMap, setFairnessMap] = useState<Record<string, FairnessRow>>({});
-  const [loading, setLoading] = useState(true);
+  const [employees, setEmployees] = useState<TeamEmployeeRecord[]>(
+    () => getCached<TeamEmployeeRecord[]>("employees:full") ?? []
+  );
+  const [pods, setPods] = useState<PodItem[]>(
+    () => getCached<PodItem[]>("pods:all") ?? []
+  );
+  const [processes, setProcesses] = useState<ProcessItem[]>(
+    () => getCached<ProcessItem[]>("processes:all") ?? []
+  );
+  const [fairnessMap, setFairnessMap] = useState<Record<string, FairnessRow>>(() => {
+    const cachedIns = getCached<{
+      fairnessScores?: Array<{
+        employeeId: string;
+        score?: number;
+        fairnessScore?: number;
+        workingDays?: number;
+        totalDaysWorked?: number;
+        weeklyOffs?: number;
+        weeklyOffsCount?: number;
+        replacementShifts?: number;
+        extraDaysWorked?: number;
+      }>;
+    }>(`insights:fairness:${selectedMonth}`);
+    if (!cachedIns?.fairnessScores) return {};
+    const map: Record<string, FairnessRow> = {};
+    for (const row of cachedIns.fairnessScores) {
+      map[row.employeeId] = {
+        employeeId: row.employeeId,
+        fairnessScore: Number(row.score ?? row.fairnessScore ?? 0),
+        totalDaysWorked: Number(row.workingDays ?? row.totalDaysWorked ?? 0),
+        weeklyOffsCount: Number(row.weeklyOffs ?? row.weeklyOffsCount ?? 0),
+        extraDaysWorked: Number(row.replacementShifts ?? row.extraDaysWorked ?? 0),
+      };
+    }
+    return map;
+  });
+  const [loading, setLoading] = useState(
+    () => !getCached<TeamEmployeeRecord[]>("employees:full")
+  );
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -114,26 +153,25 @@ export default function TeamPage() {
   const [podLeadId, setPodLeadId] = useState("");
   const [savingPod, setSavingPod] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [eRes, pRes, prRes, insRes] = await Promise.all([
-        fetch("/api/employees"),
-        fetch("/api/pods"),
-        fetch("/api/processes"),
-        fetch(`/api/insights?month=${encodeURIComponent(selectedMonth)}`),
-      ]);
-      if (eRes.ok) {
-        const list: TeamEmployeeRecord[] = await eRes.json();
-        setEmployees(list);
-        setSelectedEmp((prev) =>
-          prev ? list.find((x) => x.id === prev.id) ?? null : null
-        );
+  const loadData = useCallback(
+    async (forceRefresh = false) => {
+      if (!forceRefresh && !getCached("employees:full")) {
+        setLoading(true);
       }
-      if (pRes.ok) setPods(await pRes.json());
-      if (prRes.ok) setProcesses(await prRes.json());
-      if (insRes.ok) {
-        const ins = await insRes.json();
+      const applyFairness = (ins: {
+        fairnessScores?: Array<{
+          employeeId: string;
+          score?: number;
+          fairnessScore?: number;
+          workingDays?: number;
+          totalDaysWorked?: number;
+          weeklyOffs?: number;
+          weeklyOffsCount?: number;
+          replacementShifts?: number;
+          extraDaysWorked?: number;
+        }>;
+      } | null) => {
+        if (!ins) return;
         const map: Record<string, FairnessRow> = {};
         for (const row of ins.fairnessScores ?? []) {
           map[row.employeeId] = {
@@ -145,18 +183,71 @@ export default function TeamPage() {
           };
         }
         setFairnessMap(map);
+      };
+
+      try {
+        const [list, podList, procList, ins] = await Promise.all([
+          fetchJsonCached<TeamEmployeeRecord[]>("/api/employees", {
+            key: "employees:full",
+            staleAfterMs: 30_000,
+            forceRefresh,
+            onBackgroundUpdate: (updated) => {
+              setEmployees(updated);
+              setSelectedEmp((prev) =>
+                prev ? updated.find((x) => x.id === prev.id) ?? null : null
+              );
+            },
+          }),
+          fetchJsonCached<PodItem[]>("/api/pods", {
+            key: "pods:all",
+            staleAfterMs: 60_000,
+            forceRefresh,
+            onBackgroundUpdate: setPods,
+          }),
+          fetchJsonCached<ProcessItem[]>("/api/processes", {
+            key: "processes:all",
+            staleAfterMs: 120_000,
+            forceRefresh,
+            onBackgroundUpdate: setProcesses,
+          }),
+          fetchJsonCached<{
+            fairnessScores?: Array<{
+              employeeId: string;
+              score?: number;
+              fairnessScore?: number;
+              workingDays?: number;
+              totalDaysWorked?: number;
+              weeklyOffs?: number;
+              weeklyOffsCount?: number;
+              replacementShifts?: number;
+              extraDaysWorked?: number;
+            }>;
+          }>(`/api/insights?month=${encodeURIComponent(selectedMonth)}&include=fairnessOnly`, {
+            key: `insights:fairness:${selectedMonth}`,
+            staleAfterMs: 30_000,
+            forceRefresh,
+            onBackgroundUpdate: applyFairness,
+          }).catch(() => null),
+        ]);
+        setEmployees(list);
+        setSelectedEmp((prev) =>
+          prev ? list.find((x) => x.id === prev.id) ?? null : null
+        );
+        setPods(podList);
+        setProcesses(procList);
+        applyFairness(ins);
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedMonth]);
+    },
+    [selectedMonth]
+  );
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      await Promise.resolve();
-      if (active) await loadData();
-    })();
+    void Promise.resolve().then(() => {
+      if (active) void loadData(false);
+    });
     return () => {
       active = false;
     };
@@ -310,7 +401,17 @@ export default function TeamPage() {
           text: `${editingEmp ? "Updated" : "Added"} ${json.name}.`,
         });
         setEmpModalOpen(false);
-        await loadData();
+        invalidateCacheDomains([
+          "employees",
+          "pods",
+          "roster",
+          "overview",
+          "insights",
+          "bandwidth",
+          "brands",
+          "suggestions",
+        ]);
+        await loadData(true);
         await refreshEmployees();
       }
     } finally {
@@ -324,7 +425,17 @@ export default function TeamPage() {
     if (res.ok) {
       setMessage({ type: "ok", text: `Removed ${emp.name}.` });
       setSelectedEmp(null);
-      await loadData();
+      invalidateCacheDomains([
+        "employees",
+        "pods",
+        "roster",
+        "overview",
+        "insights",
+        "bandwidth",
+        "brands",
+        "suggestions",
+      ]);
+      await loadData(true);
       await refreshEmployees();
     } else {
       const json = await res.json();
@@ -353,7 +464,8 @@ export default function TeamPage() {
         setPodName("");
         setPodDesc("");
         setPodLeadId("");
-        await loadData();
+        invalidateCacheDomains(["pods", "employees", "brands", "overview", "roster"]);
+        await loadData(true);
       }
     } finally {
       setSavingPod(false);
@@ -717,7 +829,7 @@ export default function TeamPage() {
             const menuOpen = openMenuEmpId === emp.id;
 
             return (
-              <TiltCard key={emp.id}>
+              <div key={emp.id}>
                 <div
                   role="button"
                   tabIndex={0}
@@ -808,7 +920,7 @@ export default function TeamPage() {
                   )}
                 </div>
                 </div>
-              </TiltCard>
+              </div>
             );
           })}
         </section>
@@ -867,7 +979,18 @@ export default function TeamPage() {
         onClose={() => setSelectedEmp(null)}
         onEdit={(emp) => openEditEmployee(emp)}
         onDelete={(emp) => void handleDeleteEmployee(emp)}
-        onDataChanged={() => void loadData()}
+        onDataChanged={() => {
+          invalidateCacheDomains([
+            "employees",
+            "brands",
+            "bandwidth",
+            "roster",
+            "overview",
+            "insights",
+            "suggestions",
+          ]);
+          void loadData(true);
+        }}
       />
 
       {/* Add / Edit Modal */}
