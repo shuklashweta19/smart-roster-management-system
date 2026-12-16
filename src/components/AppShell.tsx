@@ -20,14 +20,11 @@ import {
   ChevronRight,
   ChevronDown,
   History,
+  RotateCcw,
 } from "lucide-react";
 import { useViewMode } from "./ViewModeContext";
 import { usePageHeader } from "./PageHeaderContext";
-import {
-  HoverPreviewLink,
-  useIsTouchDevice,
-  useReducedMotion,
-} from "./MotionEffects";
+import { HoverPreviewLink } from "./MotionEffects";
 import { FloatingPopover } from "./FloatingPopover";
 
 interface NavItem {
@@ -108,6 +105,9 @@ interface SearchResults {
     name: string;
     websiteUrl: string | null;
     pod: { name: string } | null;
+    activeProcesses?: number;
+    backedProcesses?: number;
+    backupNames?: string[];
   }>;
 }
 
@@ -125,29 +125,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const searchAnchorRef = useRef<HTMLDivElement>(null);
 
   const [attentionCount, setAttentionCount] = useState(0);
-  const headerGlowRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = useReducedMotion();
-  const isTouch = useIsTouchDevice();
-
-  useEffect(() => {
-    if (reducedMotion || isTouch) return;
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        const offset = Math.min(28, window.scrollY * 0.14);
-        if (headerGlowRef.current) {
-          headerGlowRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
-        }
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (rafId) cancelAnimationFrame(rafId);
-    };
-  }, [reducedMotion, isTouch]);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const {
     viewMode,
@@ -172,6 +152,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const helpAnchor = override?.helpAnchor ?? routeMeta.helpAnchor;
   const helpHref = helpAnchor && helpAnchor !== "top" ? `/help#${helpAnchor}` : "/help";
 
+  const handleConfirmDemoReset = async () => {
+    setResettingDemo(true);
+    setResetError(null);
+    try {
+      const res = await fetch("/api/demo/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ actorRole: viewMode === "MANAGER" ? "Manager" : "Employee" }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Could not reset demo data.");
+      localStorage.removeItem("roster_selected_emp");
+      setResetConfirmOpen(false);
+      window.location.reload();
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : "Could not reset demo data.");
+    } finally {
+      setResettingDemo(false);
+    }
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -182,6 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setSearchOpen(false);
         setUserMenuOpen(false);
         setMobileOpen(false);
+        setResetConfirmOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -434,17 +436,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Column: Charcoal Header Band (#26282C) holding Top Bar, Title & Filters */}
+      {/* Main Column: Charcoal Header Band (#26282C) scrolling normally with the page */}
       <div className="flex flex-1 flex-col min-w-0">
-        <div className="header-band-dark text-[var(--text-on-dark)] px-4 pt-5 pb-14 sm:px-8 border-b border-[var(--border-dark)] relative z-20">
+        <div className="header-band-dark text-[var(--text-on-dark)] px-4 py-6 sm:px-8 border-b border-[var(--border-dark)] relative">
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            <div
-              ref={headerGlowRef}
-              className="pointer-events-none absolute -top-20 right-10 h-64 w-64 rounded-full bg-[var(--accent-primary)]/10 blur-3xl"
-              style={{ willChange: "transform" }}
-            />
+            <div className="pointer-events-none absolute -top-20 right-10 h-64 w-64 rounded-full bg-[var(--accent-primary)]/10 blur-3xl" />
           </div>
-          <div className="relative z-10 mx-auto w-full max-w-[1440px] space-y-4">
+          <div className="relative mx-auto w-full max-w-[1440px] space-y-4">
             {/* Top Utility Row: Mobile menu + Title + Pill Search + ? Help + Notifications + Switcher */}
             <header className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-3 min-w-0">
@@ -580,24 +578,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-1">
                                   Brands
                                 </p>
-                                {searchResults.brands.map((b) => (
-                                  <Link
-                                    key={b.id}
-                                    href="/brands"
-                                    onClick={() => {
-                                      setSearchOpen(false);
-                                      setSearchQuery("");
-                                    }}
-                                    className="flex items-center justify-between rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)]"
-                                  >
-                                    <span className="font-medium text-[var(--text-primary)]">
-                                      {b.name}
-                                    </span>
-                                    <span className="text-xs text-[var(--text-muted)]">
-                                      {b.pod?.name ?? "No pod"}
-                                    </span>
-                                  </Link>
-                                ))}
+                                {searchResults.brands.map((b) => {
+                                  const total = b.activeProcesses ?? 0;
+                                  const backed = b.backedProcesses ?? 0;
+                                  const procWord = total === 1 ? "process" : "processes";
+                                  const backupLabel =
+                                    total === 0
+                                      ? b.pod?.name ?? "No pod"
+                                      : backed === 0
+                                        ? "No backup person"
+                                        : backed === total
+                                          ? `Backup ready: all ${total} ${procWord}`
+                                          : `Backup on ${backed} of ${total} ${procWord}`;
+                                  const names = b.backupNames ?? [];
+                                  const backupPeople =
+                                    names.length > 0
+                                      ? `Backup: ${names.slice(0, 2).join(", ")}${
+                                          names.length > 2 ? ` +${names.length - 2}` : ""
+                                        }`
+                                      : null;
+                                  return (
+                                    <Link
+                                      key={b.id}
+                                      href="/brands"
+                                      onClick={() => {
+                                        setSearchOpen(false);
+                                        setSearchQuery("");
+                                      }}
+                                      className="block rounded-xl px-3 py-2 hover:bg-[var(--accent-soft)] space-y-0.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-medium text-[var(--text-primary)]">
+                                          {b.name}
+                                        </span>
+                                        <span className="text-xs text-[var(--text-muted)]">
+                                          {backupLabel}
+                                        </span>
+                                      </div>
+                                      {backupPeople && (
+                                        <p className="text-xs text-[var(--text-muted)]">
+                                          {backupPeople}
+                                        </p>
+                                      )}
+                                    </Link>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>
@@ -698,6 +723,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </select>
                       </div>
                     )}
+
+                    {viewMode === "MANAGER" && (
+                      <div className="pt-2 border-t border-[var(--border-subtle)]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setResetError(null);
+                            setResetConfirmOpen(true);
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-page)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--status-gap-bg)] hover:border-[var(--status-gap-border)] hover:text-[var(--status-gap-text)] transition-colors"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reset demo data</span>
+                        </button>
+                      </div>
+                    )}
                   </FloatingPopover>
                 </div>
               </div>
@@ -717,16 +759,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Overlapping Light Frosted Content Container */}
+        {/* Workspace Content Container (no negative margin overlap over header band) */}
         <main
           id="main-content"
-          className="-mt-8 relative z-10 flex-1 mx-auto w-full max-w-[1440px] px-4 pb-12 sm:px-8"
+          className="relative flex-1 mx-auto w-full max-w-[1440px] px-4 pt-6 pb-12 sm:px-8"
         >
           <div key={pathname} className="page-transition">
             {children}
           </div>
         </main>
       </div>
+      {resetConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="demo-reset-title"
+          onClick={(e) => {
+            if (!resettingDemo && e.target === e.currentTarget) {
+              setResetConfirmOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-[240] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] p-6 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="demo-reset-title"
+                  className="font-display text-lg font-bold text-[var(--text-primary)]"
+                >
+                  Reset demo data?
+                </h2>
+                <p className="mt-1 text-[14px] text-[var(--text-muted)]">
+                  This clears rosters, leaves, assignments, and change history, restores the starter demo story, and builds one fresh December 2026 schedule.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={resettingDemo}
+                onClick={() => setResetConfirmOpen(false)}
+                aria-label="Close confirmation"
+                className="rounded-full p-1 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {resetError && (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                {resetError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={resettingDemo}
+                onClick={() => setResetConfirmOpen(false)}
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resettingDemo}
+                onClick={handleConfirmDemoReset}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-[var(--accent-primary-text)] hover:opacity-90 disabled:opacity-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                {resettingDemo ? "Resetting..." : "Reset demo data"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

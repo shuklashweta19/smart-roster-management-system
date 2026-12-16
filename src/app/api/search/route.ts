@@ -74,11 +74,47 @@ export async function GET(req: Request) {
           name: true,
           websiteUrl: true,
           pod: { select: { name: true } },
+          brandProcesses: {
+            where: { isActive: true },
+            select: {
+              id: true,
+              assignments: {
+                where: { assignmentType: "BACKUP" },
+                orderBy: { priority: "asc" },
+                select: {
+                  employeeId: true,
+                  employee: { select: { name: true } },
+                },
+              },
+            },
+          },
         },
       }),
     ]);
 
-    return NextResponse.json({ employees, brands });
+    const formattedBrands = brands.map((b) => {
+      const activeProcesses = b.brandProcesses.length;
+      const backedProcesses = b.brandProcesses.filter(
+        (bp) => bp.assignments.length > 0
+      ).length;
+      const backupMap = new Map<string, string>();
+      for (const bp of b.brandProcesses) {
+        for (const a of bp.assignments) {
+          backupMap.set(a.employeeId, a.employee.name);
+        }
+      }
+      return {
+        id: b.id,
+        name: b.name,
+        websiteUrl: b.websiteUrl,
+        pod: b.pod,
+        activeProcesses,
+        backedProcesses,
+        backupNames: Array.from(backupMap.values()),
+      };
+    });
+
+    return NextResponse.json({ employees, brands: formattedBrands });
   } catch (err) {
     return handleApiError(err, "Search failed.");
   }

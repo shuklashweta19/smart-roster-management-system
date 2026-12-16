@@ -577,7 +577,28 @@ export default function BrandsPage() {
             const missingBackup = activeBps.some(
               (bp) => !bp.assignments.some((a) => a.assignmentType === "BACKUP")
             );
-            const singlePersonRisk = assignedPeople.length <= 1 && missingBackup;
+            const backupMap = new Map<string, string>();
+            for (const bp of activeBps) {
+              for (const a of bp.assignments) {
+                if (a.assignmentType === "BACKUP") {
+                  backupMap.set(a.employeeId, a.employee.name);
+                }
+              }
+            }
+            const backupNames = Array.from(backupMap.values());
+            const processWord = activeBps.length === 1 ? "process" : "processes";
+            const backupStatusLabel =
+              backedUpBps === 0
+                ? "No backup person"
+                : backedUpBps === activeBps.length
+                  ? `Backup ready: all ${activeBps.length} ${processWord}`
+                  : `Backup on ${backedUpBps} of ${activeBps.length} ${processWord}`;
+            const backupNamesText =
+              backupNames.length === 0
+                ? null
+                : `Backup: ${backupNames.slice(0, 2).join(", ")}${
+                    backupNames.length > 2 ? ` +${backupNames.length - 2}` : ""
+                  }`;
             const stripColor =
               assignedPeople.length === 0 || coveredBps < activeBps.length
                 ? "bg-[var(--status-gap)]"
@@ -659,53 +680,52 @@ export default function BrandsPage() {
                     )}
                   </div>
 
-                  {/* People Avatars + Single Coverage Badge */}
-                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--border-subtle)] text-xs">
-                    <div className="flex items-center -space-x-2">
-                      {assignedPeople.slice(0, 4).map((personName) => {
-                        const pInit = personName
-                          .split(" ")
-                          .map((x) => x[0])
-                          .join("")
-                          .slice(0, 2)
-                          .toUpperCase();
-                        return (
-                          <span
-                            key={personName}
-                            title={personName}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--text-main)]"
-                          >
-                            {pInit}
+                  {/* People Avatars + Single Coverage Badge + Named Backups */}
+                  <div className="space-y-1.5 pt-3 border-t border-[var(--border-subtle)] text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center -space-x-2">
+                        {assignedPeople.slice(0, 4).map((personName) => {
+                          const pInit = personName
+                            .split(" ")
+                            .map((x) => x[0])
+                            .join("")
+                            .slice(0, 2)
+                            .toUpperCase();
+                          return (
+                            <span
+                              key={personName}
+                              title={personName}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--accent-soft)] text-xs font-bold text-[var(--text-main)]"
+                            >
+                              {pInit}
+                            </span>
+                          );
+                        })}
+                        {assignedPeople.length > 4 && (
+                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
+                            +{assignedPeople.length - 4}
                           </span>
-                        );
-                      })}
-                      {assignedPeople.length > 4 && (
-                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-card-solid)] bg-[var(--bg-dark)] text-xs font-bold text-[var(--accent-primary)]">
-                          +{assignedPeople.length - 4}
-                        </span>
-                      )}
-                      {assignedPeople.length === 0 && (
-                        <span className="text-xs font-medium text-[var(--status-gap)]">
-                          Nobody assigned
-                        </span>
+                        )}
+                        {assignedPeople.length === 0 && (
+                          <span className="text-xs font-medium text-[var(--status-gap)]">
+                            Nobody assigned
+                          </span>
+                        )}
+                      </div>
+
+                      {coveredBps < activeBps.length ? (
+                        <StatusBadge status="gap" label="Needs cover" />
+                      ) : (
+                        <StatusBadge
+                          status={backedUpBps === activeBps.length && activeBps.length > 0 ? "covered" : "at_risk"}
+                          label={backupStatusLabel}
+                        />
                       )}
                     </div>
-
-                    {coveredBps < activeBps.length ? (
-                      <StatusBadge status="gap" label="Needs cover" />
-                    ) : singlePersonRisk ? (
-                      <StatusBadge status="at_risk" label="No backup person" />
-                    ) : missingBackup ? (
-                      <StatusBadge status="at_risk" label="Needs backup" />
-                    ) : (
-                      <StatusBadge
-                        status="covered"
-                        label={
-                          backedUpBps === 1
-                            ? "1 backup ready"
-                            : `${backedUpBps} backups ready`
-                        }
-                      />
+                    {backupNamesText && (
+                      <p className="text-xs font-medium text-[var(--text-muted)]">
+                        {backupNamesText}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -726,6 +746,13 @@ export default function BrandsPage() {
           const dBacked = dActive.filter((bp) =>
             bp.assignments.some((a) => a.assignmentType === "BACKUP")
           ).length;
+          const dProcWord = dActive.length === 1 ? "process" : "processes";
+          const dBackupSummary =
+            dBacked === 0
+              ? "No backup person"
+              : dBacked === dActive.length
+                ? `Backup ready: all ${dActive.length} ${dProcWord}`
+                : `Backup on ${dBacked} of ${dActive.length} ${dProcWord}`;
           return (
             <SidePanel
               title={selectedBrand.name}
@@ -783,10 +810,7 @@ export default function BrandsPage() {
                 },
                 {
                   label: "Backups",
-                  value:
-                    dBacked === 0
-                      ? "No backup"
-                      : `${dBacked} of ${dActive.length} backed up`,
+                  value: dBackupSummary,
                 },
               ]}
               onClose={() => setSelectedBrand(null)}

@@ -118,8 +118,8 @@ export function SidePanel({
 
   const panelInner = (
     <>
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-20 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)]/95 backdrop-blur-md px-6 py-4">
+      {/* Header */}
+      <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
@@ -153,9 +153,9 @@ export function SidePanel({
         {children}
       </div>
 
-      {/* Sticky Bottom Primary Action Footer */}
+      {/* Bottom Primary Action Footer */}
       {(primaryFooter || secondaryFooter) && (
-        <footer className="sticky bottom-0 z-20 shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)]/95 backdrop-blur-md px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <footer className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">{secondaryFooter}</div>
           <div className="flex items-center gap-2 ml-auto">{primaryFooter}</div>
         </footer>

@@ -52,7 +52,8 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
         setEmployees(mapped);
         setSelectedEmployeeIdState((prev) => {
           if (prev && mapped.some((m) => m.id === prev)) return prev;
-          return mapped[0]?.id ?? "";
+          const defaultManish = mapped.find((m) => m.name === "Manish Tiwari");
+          return defaultManish?.id ?? mapped[0]?.id ?? "";
         });
       }
     } catch {
@@ -91,9 +92,10 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
             setEmployees(mapped);
             setSelectedEmployeeIdState((prev) => {
               if (prev && mapped.some((m) => m.id === prev)) return prev;
+              const defaultManish = mapped.find((m) => m.name === "Manish Tiwari");
               return savedEmp && mapped.some((m) => m.id === savedEmp)
                 ? savedEmp
-                : mapped[0]?.id ?? "";
+                : defaultManish?.id ?? mapped[0]?.id ?? "";
             });
           }
         }

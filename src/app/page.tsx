@@ -281,7 +281,34 @@ export default function DashboardPage() {
   const atRiskCount = data.atRiskBrandCount ?? 0;
   const pendingLeaves = data.pendingLeaves ?? 0;
   const attentionItems = ma?.statusColumns?.needsAttention ?? [];
-  const recentHistory = ma?.recentActivity ?? [];
+  const rawRecentHistory = ma?.recentActivity ?? [];
+  const recentHistory = (() => {
+    const collapsed: typeof rawRecentHistory = [];
+    let seenGenerated = false;
+    let generatedCount = 0;
+    for (const item of rawRecentHistory) {
+      if (item.actionType === "GENERATE_ROSTER") {
+        generatedCount++;
+        if (!seenGenerated) {
+          seenGenerated = true;
+          collapsed.push(item);
+        }
+      } else {
+        collapsed.push(item);
+      }
+    }
+    if (generatedCount > 1) {
+      return collapsed.map((item) =>
+        item.actionType === "GENERATE_ROSTER"
+          ? {
+              ...item,
+              summary: `${item.summary} (${generatedCount} builds)`,
+            }
+          : item
+      );
+    }
+    return collapsed;
+  })();
 
   return (
     <div className="space-y-8">

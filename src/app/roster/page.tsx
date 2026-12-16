@@ -116,12 +116,30 @@ interface ApiRosterResponse {
 
 export default function RosterPage() {
   const { viewMode, selectedEmployeeId } = useViewMode();
-  const [monthKey, setMonthKey] = useState("2026-12");
-  const [viewTab, setViewTab] = useState<RosterViewTab>("company");
+  const [monthKey, setMonthKey] = useState(() => {
+    if (typeof window !== "undefined") {
+      const m = new URLSearchParams(window.location.search).get("month");
+      if (m && /^\d{4}-\d{2}$/.test(m)) return m;
+    }
+    return "2026-12";
+  });
+  const [viewTab, setViewTab] = useState<RosterViewTab>(() => {
+    if (typeof window !== "undefined") {
+      if (new URLSearchParams(window.location.search).get("employeeId")) {
+        return "employee";
+      }
+    }
+    return "company";
+  });
   const [podFilter, setPodFilter] = useState("ALL");
   const [brandFilter, setBrandFilter] = useState("ALL");
   const [processFilter, setProcessFilter] = useState("ALL");
-  const [employeeFilter, setEmployeeFilter] = useState("ALL");
+  const [employeeFilter, setEmployeeFilter] = useState(() => {
+    if (typeof window !== "undefined") {
+      return new URLSearchParams(window.location.search).get("employeeId") ?? "ALL";
+    }
+    return "ALL";
+  });
 
   const [data, setData] = useState<ApiRosterResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1046,11 +1064,11 @@ export default function RosterPage() {
                                 title={hol ? hol.name : isToday ? `Today (${d})` : d}
                                 className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
                                   isToday
-                                    ? "bg-[var(--accent-primary)]/25 text-[var(--text-primary)] border-b-2 border-b-[var(--accent-primary)]"
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-b-2 border-b-[var(--bg-dark)]"
                                     : hol
                                       ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        ? "bg-[#dce5f2] text-[var(--text-primary)]"
                                         : "bg-[var(--bg-card-solid)] text-[var(--text-main)]"
                                 }`}
                               >
@@ -1147,10 +1165,10 @@ export default function RosterPage() {
                                       lastUpdatedCellKey === `${emp.id}::${d}`
                                         ? "cell-flash"
                                         : isToday
-                                          ? "bg-[var(--accent-primary)]/15"
+                                          ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]"
                                           : isWeekend
-                                            ? "bg-[var(--accent-soft)]/45"
-                                            : "bg-[var(--bg-card-solid)]/60"
+                                            ? "bg-[#e4ecf6]"
+                                            : "bg-[var(--bg-card-solid)]"
                                     }`}
                                   >
                                     <button
@@ -1208,11 +1226,11 @@ export default function RosterPage() {
                                 title={hol ? hol.name : isToday ? `Today (${d})` : d}
                                 className={`min-w-12 border-b border-r border-[var(--border-subtle)] px-1.5 py-2 text-center font-semibold ${
                                   isToday
-                                    ? "bg-[var(--accent-primary)]/25 text-[var(--text-primary)] border-b-2 border-b-[var(--accent-primary)]"
+                                    ? "bg-[var(--accent-primary)] text-[var(--accent-primary-text)] border-b-2 border-b-[var(--bg-dark)]"
                                     : hol
                                       ? "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)]"
                                       : isWeekend
-                                        ? "bg-[var(--accent-soft)] text-[var(--text-main)]"
+                                        ? "bg-[#dce5f2] text-[var(--text-primary)]"
                                         : "bg-[var(--bg-card-solid)] text-[var(--text-main)]"
                                 }`}
                               >
@@ -1268,7 +1286,7 @@ export default function RosterPage() {
                                     <td
                                       key={d}
                                       className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
-                                        isToday ? "bg-[var(--accent-primary)]/15" : "bg-[var(--accent-soft)]/35"
+                                        isToday ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]" : "bg-[#e4ecf6]"
                                       }`}
                                       title={req.reason}
                                     >
@@ -1291,10 +1309,10 @@ export default function RosterPage() {
                                     key={d}
                                     className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
                                       isToday
-                                        ? "bg-[var(--accent-primary)]/15"
+                                        ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]"
                                         : isWeekend
-                                          ? "bg-[var(--accent-soft)]/35"
-                                          : "bg-[var(--bg-card-solid)]/60"
+                                          ? "bg-[#e4ecf6]"
+                                          : "bg-[var(--bg-card-solid)]"
                                     }`}
                                   >
                                     <button

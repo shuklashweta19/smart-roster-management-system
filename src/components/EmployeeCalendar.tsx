@@ -399,13 +399,13 @@ export function EmployeeCalendar({
           </div>
         </div>
 
-        {/* Click-Day Side Panel (Consistent Sticky Header, 3 Facts, Collapsible Sections, Pinned Action) */}
+        {/* Click-Day Side Panel (Header, 3 Facts, Collapsible Sections, Pinned Action) */}
         {selectedDate && (
           <aside
             aria-label={`Details for ${selectedDate}`}
             className="lg:col-span-4 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-lg overflow-hidden flex flex-col max-h-[75vh] panel-drawer-in"
           >
-            <header className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-4 flex items-start justify-between gap-2">
+            <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-4 flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-[20px] font-bold text-[var(--text-primary)]">
                   {selectedDate} {selectedDate === todayIso ? "· Today" : ""}
@@ -490,7 +490,7 @@ export function EmployeeCalendar({
               </CollapsibleSection>
             </div>
 
-            <footer className="sticky bottom-0 z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-3 flex justify-end">
+            <footer className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-5 py-3 flex justify-end">
               <button
                 type="button"
                 onClick={() => setSelectedDate(null)}

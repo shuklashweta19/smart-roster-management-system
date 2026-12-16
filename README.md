@@ -23,6 +23,7 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
 - **Brands, Calendars & Backups (`/brands`)**:
   - Full CRUD for **Brands**, **Brand-Processes**, **Primary & Named Backup** assignments, and inline-editable **Handover Cards** (`contactName`, `contactChannel`, `handoverTasks`, `pendingItems`, `notes`).
   - Manager-controlled **Account Priority** (`URGENT`, `HIGH`, `MEDIUM`, `LOW`) and explicit **Operational Status** (`ONGOING`, `NOT_STARTED`, `ON_HOLD`, `COMPLETED`, `INACTIVE`).
+  - Named backup coverage indicators per brand (**"Backup ready: all X processes"**, **"Backup on X of Y processes"**, or **"No backup person"**) showing deduplicated backup specialist names directly on Brand cards, Employee **My Brands**, and search results.
   - Per brand-process operating calendars: `365 Days`, `Daily Except Public Holidays`, or `Off Sundays & Holidays`, plus `minStaff`, `workloadWeight`, and **date-specific overrides** (e.g., sale days or maintenance closures).
 - **Leave, Simulator, Comp-Offs & Holidays (`/leave`)**:
   - Request, approve, reject, or cancel leaves (`PLANNED`, `SICK`, `EMERGENCY`, `COMP_OFF`).
@@ -42,9 +43,9 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
   - **Draft / Published** states: `PUBLISHED` rosters lock manual edits, regeneration, and automatic repairs until reopened as `DRAFT`.
   - **Targeted Repair**: Approving/cancelling leaves or changing availability/holidays/brand rules automatically repairs only affected dates on `DRAFT` rosters while preserving unaffected dates and `isManualOverride` edits.
   - **Change History with Transactional Undo (`/history`)**: Month filter, grouped older schedule builds, and transactional Undo reverting edits, replacements, sick days, and publish/reopen actions with immediate re-validation.
-- **Navigation, View Switcher & Help Guide (`/help`)**:
-  - Clean 7-item manager workspace menu (**Dashboard**, **Roster**, **Needs attention**, **Leave and time off**, **Team**, **Brands**, **History**) plus the searchable **Help** guide (`/help` and contextual `?` links).
-  - Header **View as** switcher toggles between **Manager View** and **Employee View** (**My Schedule** `/roster`, **Leave and time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls).
+- **Navigation, View Switcher, Demo Reset & Help Guide (`/help`)**:
+  - Clean 8-item manager sidebar menu (**Dashboard**, **Roster**, **Needs attention**, **Leave and time off**, **Team**, **Brands**, **History**, **Help**), plus contextual `?` help links in the header.
+  - Header **View as** user menu toggles between **Manager View** and **Employee View** (**My Schedule** `/roster`, **Leave and time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls), and includes a Manager-only **Reset demo data** action with confirmation.
 
 ---
 
@@ -62,6 +63,7 @@ prisma/
   schema.prisma            # 16-table relational database schema
   migrations/              # SQL migration history
   seed.ts                  # Idempotent fictional dataset (4 pods, 32 employees, 20 brands)
+  reset.ts                 # Clean demo reset & re-seed CLI runner (`npm run demo:reset`)
 src/
   app/
     api/                   # Next.js Route Handlers (CRUD, roster, scheduler, bandwidth, history)
@@ -191,7 +193,12 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
   npm run db:seed
   ```
   `prisma/seed.ts` checks if employees already exist and safely skips seeding if the database is already populated (preventing duplicates or accidental overwrites).
-- **Force reset & re-seed (local/staging only)**:
+- **Clean demo reset (wipe + reseed + fresh December 2026 roster with 1 history entry)**:
+  ```bash
+  npm run demo:reset
+  ```
+  *(Or use **Reset demo data** inside the Manager header user menu.)*
+- **Force reset via seed script**:
   ```bash
   SEED_RESET=true npm run db:seed
   ```
@@ -224,7 +231,7 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
 
 ### Step 3: Deploy on Vercel
 1. Import your GitHub repository in [Vercel](https://vercel.com).
-2. Add Environment Variables in **Project Settings → Environment Variables**:
+2. Open **Vercel Project Configuration → Environment Variables**:
    - `DATABASE_URL` = Supabase Transaction Pooler URL (`...:6543/postgres?pgbouncer=true`)
    - `DIRECT_URL` = Supabase Direct Connection URL (`...:5432/postgres`)
 3. Build settings (already configured in `package.json`):
@@ -234,7 +241,7 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
 
 ---
 
-## 9. Testing & Verification Flow
+## 9. 3 to 5 Minute Demo Script & Verification
 
 Run automated checks locally:
 ```bash
@@ -243,12 +250,21 @@ npm run lint   # Runs ESLint
 npm run build  # Runs prisma generate && next build --webpack
 ```
 
-### Core Flows to Verify
-1. **Dashboard (`/`)**: View gaps today, at-risk brands, pending leave count, days covered, Needs attention, team Fairness score, and recent changes (or trigger **Mark sick**).
-2. **Team (`/team`)**: Browse 32 employees across 4 pods, search/filter by availability, inspect weekly-off patterns, workload limits, Working load vs. Backup count, and process skills.
-3. **Brands (`/brands`)**: Filter by *At-risk brands*, update Priority & Status, open any brand drawer to inspect calendars, overrides, one-click free-to-assign backups, and handover notes, or launch the 4-step **Add brand** wizard.
-4. **Needs attention (`/conflicts`) & Roster (`/roster`)**: Build a schedule for `2026-12`, switch between **Company / Pod / Brand / Process / Employee** views, apply ranked backup cover in one click, edit cells with instant re-validation, and toggle **Publish schedule / Reopen draft** from **More**.
-5. **Leave (`/leave`) & History (`/history`)**: Click **Preview impact** on a pending leave before approving to run the read-only impact simulator, check month-filtered grouped updates and transactional Undo in `/history`, and switch via **View as** in the header to test Employee **My Schedule** (`/roster`).
+Before starting a live walkthrough, reset to the clean demo baseline (`npm run demo:reset` or click **Reset demo data** in the Manager header menu). Then follow these 13 steps:
+
+1. **Build a schedule for December 2026**: On **Dashboard** (`/`) or **Roster** (`/roster`), click **Build this month's schedule** for `2026-12` and see the generated roster summary.
+2. **Switch through all 5 Roster views**: On **Roster** (`/roster`), cycle across **Company**, **Pod**, **Brand**, **Process**, and **Employee** views and verify the grid and day-tile calendar.
+3. **See gaps, brands without backup, and preferred-day-off notes on Needs attention**: Open **Needs attention** (`/conflicts`) to inspect open gaps, the 4 single-person brands without backup, and preference/rule notes (with **Open roster** links).
+4. **Leave — Preview impact on GlowSkin owner request**: Open **Leave and time off** (`/leave`), find the pending request for GlowSkin Botanics' owner, and click **Preview impact** to see the read-only gap and suggested cover.
+5. **Approve it, then check Needs attention**: Approve that leave request in **Leave and time off**, then open **Needs attention** (`/conflicts`) to see the newly surfaced gap.
+6. **Apply cover, then Undo it in History**: Select an open gap in **Needs attention** (`/conflicts`), click a suggested cover to apply it in one click, then open **History** (`/history`) and click **Undo** to revert and re-validate.
+7. **Mark sick from the Dashboard and confirm suggested cover**: On **Dashboard** (`/`), click **Mark sick**, choose an employee and date, review affected brands and handover notes, and confirm suggested cover.
+8. **Edit one roster cell, and see it re-validate**: Click any cell in **Roster** (`/roster`), change its day status or brand assignment, save it, and observe instant re-validation.
+9. **Publish the schedule, then confirm edits are locked**: Open **More → Publish schedule** on **Roster** (`/roster`) and verify cell editing, regeneration, and repairs are locked until reopened as Draft.
+10. **Employee view — My Schedule, Leave Calendar, and request time off**: Switch via **View as** in the header to **Employee View** (defaults to Manish Tiwari), open **My Schedule** (`/roster`), inspect the **Leave Calendar** (showing safe, risky, and blocked days), and submit a time-off request on `/leave`.
+11. **Add a brand with the wizard, and add a team member**: Switch back to Manager View, add a new brand via the 4-step **Add brand** wizard on **Brands** (`/brands`), and add an employee on **Team** (`/team`).
+12. **Open the handover card, and edit its notes**: Open a brand drawer on **Brands** (`/brands`) (or cover modal), edit the handover contact/tasks/pending notes, save, and confirm persistence.
+13. **Global search finds an employee and a brand**: Type an employee name (e.g., `Manish`) and a brand name (e.g., `VelvetDew`) into the top search bar and jump directly to their profiles.
 
 ---
 

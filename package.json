@@ -10,6 +10,7 @@
     "postinstall": "prisma generate",
     "test": "vitest run",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
+    "demo:reset": "tsx --env-file=.env prisma/reset.ts",
     "db:migrate:deploy": "prisma migrate deploy"
   },
   "prisma": {

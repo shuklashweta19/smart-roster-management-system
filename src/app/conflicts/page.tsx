@@ -912,7 +912,7 @@ export default function ConflictsPage() {
           <div className="lg:col-span-7 rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] shadow-lg overflow-hidden flex flex-col">
             {activeItem && (
               <>
-                <header className="sticky top-0 z-10 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-4 flex items-start justify-between gap-3">
+                <header className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-4 flex items-start justify-between gap-3">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
@@ -954,20 +954,30 @@ export default function ConflictsPage() {
                 <div className="p-6 space-y-5 text-[15px]">
                   <PanelSummaryRow
                     facts={[
-                      {
-                        label: "Brand / Person",
-                        value:
-                          activeItem.brandProcess?.brand.name ??
-                          activeItem.employee?.name ??
-                          "—",
-                      },
-                      {
-                        label: "Process / Date",
-                        value:
-                          activeItem.conflictType === "NO_BACKUP_RISK"
-                            ? activeItem.brandProcess?.process.code ?? "All"
-                            : formatDateISO(activeItem.date),
-                      },
+                      ...(activeItem.brandProcess
+                        ? [
+                            {
+                              label: "Brand",
+                              value: activeItem.brandProcess.brand.name,
+                            },
+                            {
+                              label: "Process",
+                              value:
+                                activeItem.conflictType === "NO_BACKUP_RISK"
+                                  ? activeItem.brandProcess.process.code
+                                  : `${activeItem.brandProcess.process.code} · ${formatDateISO(activeItem.date)}`,
+                            },
+                          ]
+                        : [
+                            {
+                              label: "Schedule month",
+                              value: monthKey,
+                            },
+                            {
+                              label: "Date",
+                              value: formatDateISO(activeItem.date),
+                            },
+                          ]),
                       {
                         label: "Type",
                         value: humanConflictLabel(activeItem.conflictType),
@@ -1152,13 +1162,24 @@ export default function ConflictsPage() {
                 </div>
 
                 {viewMode === "MANAGER" && (
-                  <footer className="sticky bottom-0 z-10 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-3.5 flex justify-end">
-                    <Link
-                      href="/brands"
-                      className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
-                    >
-                      Open Brands
-                    </Link>
+                  <footer className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-6 py-3.5 flex justify-end">
+                    {!activeItem.brandProcess && activeItem.employee ? (
+                      <Link
+                        href={`/roster?employeeId=${encodeURIComponent(
+                          activeItem.employee.id
+                        )}&month=${encodeURIComponent(monthKey)}`}
+                        className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                      >
+                        Open roster
+                      </Link>
+                    ) : (
+                      <Link
+                        href="/brands"
+                        className="rounded-full bg-[var(--accent-primary)] px-5 py-2 text-[14px] font-bold text-[var(--accent-primary-text)] hover:opacity-90"
+                      >
+                        Open Brands
+                      </Link>
+                    )}
                   </footer>
                 )}
               </>

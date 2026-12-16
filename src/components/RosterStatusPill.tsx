@@ -41,19 +41,19 @@ export const ROSTER_STATUS_META: Record<
     description: "Scheduled weekly rest day.",
     Icon: Moon,
     pillClass:
-      "bg-[var(--priority-low-bg)] text-[var(--priority-low-text)] border-[var(--priority-low-border)]",
+      "bg-[#eef2f6] text-[#334155] border-[#cbd5e1]",
     gridExceptionClass:
-      "bg-[var(--priority-low-bg)] text-[var(--priority-low-text)] border-[var(--priority-low-border)]",
-    dotClass: "bg-[var(--priority-low-text)]",
+      "bg-[#eef2f6] text-[#334155] border-[#cbd5e1]",
+    dotClass: "bg-[#475569]",
   },
   L: {
     label: "Leave",
     description: "Away on approved planned, sick, or emergency leave.",
     Icon: Plane,
     pillClass:
-      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]",
+      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[#f59e0b]/60",
     gridExceptionClass:
-      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]",
+      "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[#f59e0b]/60",
     dotClass: "bg-[var(--status-risk)]",
   },
   H: {
@@ -61,20 +61,20 @@ export const ROSTER_STATUS_META: Record<
     description: "Public holiday rest day.",
     Icon: Star,
     pillClass:
-      "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)] border-[var(--priority-normal-border)]",
+      "bg-[#e8eff8] text-[#1e3a5f] border-[#93b4d8]",
     gridExceptionClass:
-      "bg-[var(--priority-normal-bg)] text-[var(--priority-normal-text)] border-[var(--priority-normal-border)]",
-    dotClass: "bg-[var(--priority-normal-text)]",
+      "bg-[#e8eff8] text-[#1e3a5f] border-[#93b4d8]",
+    dotClass: "bg-[#334e68]",
   },
   CO: {
     label: "Comp-off",
     description: "Compensatory day earned for extra holiday coverage.",
     Icon: ArrowLeftRight,
     pillClass:
-      "bg-[var(--bg-slate-panel)]/35 text-[var(--text-primary)] border-[var(--bg-slate-panel)]",
+      "bg-[#e2ecf4] text-[#1b1d20] border-[#7f98ae]",
     gridExceptionClass:
-      "bg-[var(--bg-slate-panel)]/35 text-[var(--text-primary)] border-[var(--bg-slate-panel)]",
-    dotClass: "bg-[var(--bg-slate-panel)]",
+      "bg-[#e2ecf4] text-[#1b1d20] border-[#7f98ae]",
+    dotClass: "bg-[#4c6983]",
   },
 };
 
@@ -143,9 +143,9 @@ export function RosterStatusPill({
         <span
           title={fullTooltip}
           aria-label={fullTooltip}
-          className="relative inline-flex h-[28px] w-8 items-center justify-center rounded-lg border border-transparent bg-[var(--bg-page)]/45 text-[var(--text-muted)]/45 hover:bg-[var(--accent-soft)]/70 hover:text-[var(--text-primary)] transition-colors"
+          className="relative inline-flex h-[30px] w-9 items-center justify-center rounded-xl border border-[var(--status-covered-border)] bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] hover:border-[var(--status-covered)]/60 transition-colors"
         >
-          <Briefcase className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <Briefcase className="h-3.5 w-3.5 shrink-0 opacity-55" aria-hidden="true" />
           <span className="sr-only">Working</span>
           {hasManualEdit && (
             <span

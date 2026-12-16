@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Search,
@@ -15,11 +15,8 @@ import {
 } from "lucide-react";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { RosterStatusPill, type RosterCode } from "@/components/RosterStatusPill";
-import {
-  HoverPreviewLink,
-  useIsTouchDevice,
-  useReducedMotion,
-} from "@/components/MotionEffects";
+import { HoverPreviewLink } from "@/components/MotionEffects";
+import { useViewMode } from "@/components/ViewModeContext";
 
 type GuideGroupName =
   | "Schedule"
@@ -36,6 +33,7 @@ interface TaskGuide {
   steps: string[];
   href: string;
   cta: string;
+  audience: "MANAGER" | "BOTH";
 }
 
 const GUIDE_GROUPS: Array<{ name: GuideGroupName; summary: string }> = [
@@ -63,9 +61,24 @@ const GUIDE_GROUPS: Array<{ name: GuideGroupName; summary: string }> = [
 
 const WHAT_TO_DO: TaskGuide[] = [
   {
+    id: "my-schedule",
+    group: "Schedule",
+    anchor: "roster",
+    audience: "BOTH",
+    title: "Check your monthly schedule and day details",
+    steps: [
+      "Open Roster (or My Schedule in Employee view) from the sidebar.",
+      "Filter by Working, Day off, Leave, Holiday or Comp-off chips at the top.",
+      "Tap any day tile to see assigned brands, processes and shift notes.",
+    ],
+    href: "/roster",
+    cta: "Open My Schedule",
+  },
+  {
     id: "build-schedule",
     group: "Schedule",
     anchor: "roster",
+    audience: "MANAGER",
     title: "Build a monthly schedule",
     steps: [
       "Open Roster from the sidebar.",
@@ -79,10 +92,11 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "who-working",
     group: "Schedule",
     anchor: "overview",
+    audience: "MANAGER",
     title: "See who is working today",
     steps: [
       "Open Dashboard to see Gaps today, At-risk brands, Pending leave and Days covered.",
-      "Open Roster to switch between Company, Pod, Brand, Process and Employee views (use More options for Week/Day view).",
+      "Open Roster to switch between Company, Pod, Brand, Process and Employee views (use More for Week/Day view).",
     ],
     href: "/roster",
     cta: "Open Roster",
@@ -91,6 +105,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "edit-cell",
     group: "Schedule",
     anchor: "roster",
+    audience: "MANAGER",
     title: "Edit a schedule day",
     steps: [
       "Open Roster (make sure the month is in Draft, not Published).",
@@ -104,6 +119,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "publish-schedule",
     group: "Schedule",
     anchor: "roster",
+    audience: "MANAGER",
     title: "Publish a schedule",
     steps: [
       "Resolve open gaps on Needs attention first.",
@@ -116,6 +132,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "surprise-absence",
     group: "Coverage",
     anchor: "needs-attention",
+    audience: "MANAGER",
     title: "Handle a surprise absence",
     steps: [
       "When the only person on a brand takes leave, open Needs attention from the sidebar.",
@@ -129,6 +146,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "fix-gap",
     group: "Coverage",
     anchor: "needs-attention",
+    audience: "MANAGER",
     title: "Fix a gap with a suggested backup",
     steps: [
       "Open Needs attention from the sidebar.",
@@ -142,6 +160,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "sick-day",
     group: "Coverage",
     anchor: "overview",
+    audience: "MANAGER",
     title: "Mark someone sick",
     steps: [
       "On Dashboard, click Mark sick in the top bar.",
@@ -155,19 +174,35 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "single-person-brands",
     group: "Coverage",
     anchor: "brands",
+    audience: "MANAGER",
     title: "Find brands that rely on one person",
     steps: [
       "Open Brands from the sidebar.",
-      "Click the At-risk brands filter chip to view accounts with no backup.",
+      "Click the At-risk brands filter chip to view accounts with no backup person.",
       "Open any listed brand and assign a Free to assign backup in one click.",
     ],
     href: "/brands?risk=1",
     cta: "Open Brands",
   },
   {
+    id: "request-leave",
+    group: "Leave",
+    anchor: "leave",
+    audience: "BOTH",
+    title: "Check safe leave dates and request time off",
+    steps: [
+      "Open Leave and time off from the sidebar.",
+      "Switch to the Calendar tab to see Safe, Risky and Blocked dates.",
+      "Click Request time off at the top to submit planned, sick, emergency or comp-off leave.",
+    ],
+    href: "/leave",
+    cta: "Open Leave and time off",
+  },
+  {
     id: "approve-leave",
     group: "Leave",
     anchor: "leave",
+    audience: "MANAGER",
     title: "Approve leave and preview its impact",
     steps: [
       "Open Leave and time off from the sidebar.",
@@ -181,6 +216,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "set-brand-calendar",
     group: "People and Brands",
     anchor: "brands",
+    audience: "MANAGER",
     title: "Set a brand's working days and minimum staff",
     steps: [
       "Open Brands from the sidebar and click a brand card.",
@@ -194,10 +230,12 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "check-brand",
     group: "People and Brands",
     anchor: "brands",
-    title: "Check a brand's coverage",
+    audience: "BOTH",
+    title: "Check assigned brands and backup readiness",
     steps: [
-      "Open Brands from the sidebar.",
-      "Tap any brand card to see Days covered, Backup status, primary staff and handover notes.",
+      "Open Brands (or My Brands in Employee view) from the sidebar.",
+      "Each card shows backup status (Backup ready: all 4 processes, partial backup, or No backup person) plus named backups.",
+      "Tap any brand card to inspect processes, contact details and handover notes.",
     ],
     href: "/brands",
     cta: "Open Brands",
@@ -206,6 +244,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "check-overloaded-risk",
     group: "People and Brands",
     anchor: "team",
+    audience: "MANAGER",
     title: "Check who is overloaded or at risk",
     steps: [
       "On Dashboard, check At-risk brands and the Fairness score card.",
@@ -219,6 +258,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "add-brand-employee",
     group: "People and Brands",
     anchor: "team",
+    audience: "MANAGER",
     title: "Add a brand or team member",
     steps: [
       "Open Team and click Add team member to set skills, daily load cap and days off.",
@@ -231,6 +271,7 @@ const WHAT_TO_DO: TaskGuide[] = [
     id: "undo-change",
     group: "Undo",
     anchor: "roster",
+    audience: "MANAGER",
     title: "Undo a change",
     steps: [
       "Open History from the sidebar.",
@@ -242,14 +283,14 @@ const WHAT_TO_DO: TaskGuide[] = [
 ];
 
 const FEATURE_MAP = [
-  { anchor: "overview", name: "Dashboard", href: "/", purpose: "See today's 4 summary cards (Gaps today, At-risk brands, Pending leave, Days covered), Needs attention, Fairness score and Recent changes.", key: "4 KPI cards, Needs attention, Fairness score, Recent changes, Mark sick" },
-  { anchor: "roster", name: "Roster", href: "/roster", purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", key: "5 views, Filters panel, More menu, Key popover" },
-  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", purpose: "Review dated gaps first and grouped brands without backup, with one-click cover and backup assignment.", key: "Dated gaps first, Brand risk groups, One-click backup, Handover card" },
-  { anchor: "leave", name: "Leave and time off", href: "/leave", purpose: "Review time-off requests, preview leave impact per request, check day tiles, holidays and comp-offs.", key: "Preview impact button, Tile calendar, Holidays, Comp-offs" },
-  { anchor: "team", name: "Team", href: "/team", purpose: "Search specialists, check Free to assign capacity, manage pods, skills and brand allocations.", key: "Search & filter chips, 4-tab profile drawer, Fairness score" },
-  { anchor: "brands", name: "Brands", href: "/brands", purpose: "Manage brand priority, operational status (Ongoing, Not started, On hold, Completed, Inactive), backup coverage and handover notes.", key: "At-risk brands chip, Free to assign first, 4-step Add brand" },
-  { anchor: "history", name: "History", href: "/history", purpose: "Review recent schedule updates and revert changes safely with one-click Undo.", key: "Undo last change, Filter by month, Full audit trail" },
-  { anchor: "help", name: "Help", href: "/help", purpose: "Searchable task guides grouped by workflow, glossary and status icon key.", key: "Search bar, 5 task groups, 8-page feature map, Glossary" },
+  { anchor: "overview", name: "Dashboard", href: "/", managerOnly: true, purpose: "See today's 4 summary cards (Gaps today, At-risk brands, Pending leave, Days covered), Needs attention, Fairness score and Recent changes.", key: "4 KPI cards, Needs attention, Fairness score, Recent changes, Mark sick" },
+  { anchor: "roster", name: "Roster", employeeName: "My Schedule", href: "/roster", managerOnly: false, purpose: "Build, edit, inspect and publish monthly schedules across Company, Pod, Brand, Process and Employee views.", employeePurpose: "View your monthly day tiles, tap any date for shift details, and filter by Working, Day off, Leave or Holiday.", key: "5 views, Filters panel, More menu, Key popover" },
+  { anchor: "needs-attention", name: "Needs attention", href: "/conflicts", managerOnly: true, purpose: "Review dated gaps first and grouped brands without backup, with one-click cover and backup assignment.", key: "Dated gaps first, Brand risk groups, One-click backup, Handover card" },
+  { anchor: "leave", name: "Leave and time off", href: "/leave", managerOnly: false, purpose: "Review time-off requests, preview leave impact per request, check day tiles, holidays and comp-offs.", employeePurpose: "Check safe, risky and blocked dates on your calendar, submit leave requests, and track available comp-offs.", key: "Preview impact button, Tile calendar, Holidays, Comp-offs" },
+  { anchor: "team", name: "Team", href: "/team", managerOnly: true, purpose: "Search specialists, check Free to assign capacity, manage pods, skills and brand allocations.", key: "Search & filter chips, 4-tab profile drawer, Fairness score" },
+  { anchor: "brands", name: "Brands", employeeName: "My Brands", href: "/brands", managerOnly: false, purpose: "Manage brand priority, operational status (Ongoing, Not started, On hold, Completed, Inactive), backup readiness and handover notes.", employeePurpose: "See your assigned brands, backup team members (Backup ready / partial / No backup person), and handover notes.", key: "At-risk brands chip, Backup people, Handover notes" },
+  { anchor: "history", name: "History", href: "/history", managerOnly: true, purpose: "Review recent schedule updates and revert changes safely with one-click Undo.", key: "Undo last change, Filter by month, Full audit trail" },
+  { anchor: "help", name: "Help", href: "/help", managerOnly: false, purpose: "Searchable task guides grouped by workflow, glossary and status icon key.", key: "Search bar, Task groups, Feature map, Glossary" },
 ];
 
 const GLOSSARY = [
@@ -267,63 +308,69 @@ const GLOSSARY = [
 ];
 
 export default function HelpPage() {
+  const { viewMode } = useViewMode();
   const [query, setQuery] = useState("");
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
-  const heroGlowRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = useReducedMotion();
-  const isTouch = useIsTouchDevice();
   const q = query.trim().toLowerCase();
 
-  useEffect(() => {
-    const glow = heroGlowRef.current;
-    if (!glow) return;
-    if (reducedMotion || isTouch) {
-      glow.style.transform = "";
-      return;
-    }
-    let rafId = 0;
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        if (!heroGlowRef.current) return;
-        const offset = Math.min(28, window.scrollY * 0.14);
-        heroGlowRef.current.style.transform = `translate3d(0, ${offset}px, 0)`;
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [reducedMotion, isTouch]);
+  const roleTasks = useMemo(
+    () =>
+      WHAT_TO_DO.filter(
+        (t) => viewMode === "MANAGER" || t.audience === "BOTH"
+      ),
+    [viewMode]
+  );
 
   const filteredTasks = useMemo(
     () =>
-      WHAT_TO_DO.filter(
+      roleTasks.filter(
         (t) =>
           !q ||
           t.title.toLowerCase().includes(q) ||
           t.group.toLowerCase().includes(q) ||
           t.steps.some((s) => s.toLowerCase().includes(q))
       ),
-    [q]
+    [q, roleTasks]
   );
 
   const toggleGroup = (name: GuideGroupName) => {
     setExpandedGroups((prev) => ({ ...prev, [name]: !prev[name] }));
   };
 
+  const roleMap = useMemo(
+    () =>
+      FEATURE_MAP.filter((m) => viewMode === "MANAGER" || !m.managerOnly).map(
+        (m) => ({
+          ...m,
+          displayName:
+            viewMode === "EMPLOYEE" && m.employeeName ? m.employeeName : m.name,
+          displayPurpose:
+            viewMode === "EMPLOYEE" && m.employeePurpose
+              ? m.employeePurpose
+              : m.purpose,
+        })
+      ),
+    [viewMode]
+  );
+
   const filteredMap = useMemo(
     () =>
-      FEATURE_MAP.filter(
+      roleMap.filter(
         (m) =>
           !q ||
-          m.name.toLowerCase().includes(q) ||
-          m.purpose.toLowerCase().includes(q) ||
+          m.displayName.toLowerCase().includes(q) ||
+          m.displayPurpose.toLowerCase().includes(q) ||
           m.key.toLowerCase().includes(q)
       ),
-    [q]
+    [q, roleMap]
+  );
+
+  const visibleGroupCount = useMemo(
+    () =>
+      GUIDE_GROUPS.filter((g) =>
+        roleTasks.some((t) => t.group === g.name)
+      ).length,
+    [roleTasks]
   );
 
   const filteredGlossary = useMemo(
@@ -345,10 +392,9 @@ export default function HelpPage() {
         helpAnchor="top"
       />
 
-      {/* Light Parallax Hero + Search Box */}
+      {/* Hero + Search Box */}
       <section className="relative overflow-hidden rounded-[20px] border border-[var(--border-subtle)] bg-gradient-to-br from-[#FFFFFF] via-[#F7FAF7] to-[#EEF3FB] p-6 shadow-[var(--shadow-card)]">
         <div
-          ref={heroGlowRef}
           aria-hidden="true"
           className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-[var(--accent-primary)]/20 blur-2xl"
         />
@@ -363,7 +409,7 @@ export default function HelpPage() {
               </p>
             </div>
             <span className="rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
-              8 pages · 5 task groups
+              {filteredMap.length} {filteredMap.length === 1 ? "page" : "pages"} · {visibleGroupCount} task {visibleGroupCount === 1 ? "group" : "groups"}
             </span>
           </div>
           <div className="relative">
@@ -393,7 +439,7 @@ export default function HelpPage() {
       <div className="grid gap-6 lg:grid-cols-12 items-start">
         <aside
           aria-label="Guide section navigation"
-          className="surface-card no-hover-lift p-4 lg:col-span-3 lg:sticky lg:top-6 space-y-1.5"
+          className="surface-card no-hover-lift p-4 lg:col-span-3 space-y-1.5"
         >
           <p className="px-2 pb-1 text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">
             Jump to section
@@ -421,7 +467,7 @@ export default function HelpPage() {
           <div className="flex items-center gap-2">
             <Compass className="h-5 w-5 text-[var(--text-main)]" />
             <h2 className="text-lg font-medium text-[var(--text-main)]">
-              What do you want to do? ({filteredTasks.length} guides in {GUIDE_GROUPS.length} groups)
+              What do you want to do? ({filteredTasks.length} {filteredTasks.length === 1 ? "guide" : "guides"} in {visibleGroupCount} {visibleGroupCount === 1 ? "group" : "groups"})
             </h2>
           </div>
           <span className="text-xs text-[var(--text-muted)]">
@@ -432,7 +478,7 @@ export default function HelpPage() {
         <div className="space-y-3">
           {GUIDE_GROUPS.map((grp) => {
             const items = filteredTasks.filter((t) => t.group === grp.name);
-            if (q && items.length === 0) return null;
+            if (items.length === 0) return null;
             const isOpen = q.length > 0 || Boolean(expandedGroups[grp.name]);
 
             return (
@@ -515,21 +561,21 @@ export default function HelpPage() {
               className="scroll-mt-24 surface-card p-5 flex flex-col justify-between space-y-3"
             >
               <div>
-                <h3 className="text-sm font-semibold text-[var(--text-main)]">{m.name}</h3>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">{m.purpose}</p>
+                <h3 className="text-sm font-semibold text-[var(--text-main)]">{m.displayName}</h3>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">{m.displayPurpose}</p>
                 <p className="mt-2 rounded-xl bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)]">
                   Highlights: {m.key}
                 </p>
               </div>
               <HoverPreviewLink
                 href={m.href}
-                previewTitle={m.name}
-                previewDetail={m.purpose}
+                previewTitle={m.displayName}
+                previewDetail={m.displayPurpose}
                 previewTag={m.key}
                 className="w-full"
                 label={
                   <span className="animated-link inline-flex w-full items-center justify-between rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-4 py-1.5 text-xs font-semibold text-[var(--text-main)] hover:bg-[var(--accent-soft)]">
-                    <span>Open {m.name}</span>
+                    <span>Open {m.displayName}</span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </span>
                 }
