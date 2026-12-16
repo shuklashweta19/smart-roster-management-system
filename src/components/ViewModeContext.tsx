@@ -51,7 +51,7 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
       >("/api/employees?minimal=1", {
         key: "employees:minimal",
         forceRefresh: true,
-        staleAfterMs: 60_000,
+        staleAfterMs: 180_000,
       });
       if (Array.isArray(data)) {
         const mapped: SimpleEmployee[] = data.map((e) => ({
@@ -99,7 +99,7 @@ export function ViewModeProvider({ children }: { children: React.ReactNode }) {
           }>
         >("/api/employees?minimal=1", {
           key: "employees:minimal",
-          staleAfterMs: 60_000,
+          staleAfterMs: 180_000,
         });
         if (!active) return;
         if (Array.isArray(data)) {

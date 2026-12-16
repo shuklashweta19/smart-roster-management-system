@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { autoRepairDraftRostersForDates } from "@/lib/scheduler/service";
 import { formatDateISO } from "@/lib/validators";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function POST(
   req: Request,
@@ -43,6 +44,7 @@ export async function POST(
       `Day override updated for ${dateStr}`
     );
 
+    invalidateServerCache(["brands", "roster", "overview", "history"]);
     return NextResponse.json({ ...override, repairInfo }, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to save day override.");
@@ -76,6 +78,7 @@ export async function DELETE(
         `Day override removed for ${dateStr}`
       );
     }
+    invalidateServerCache(["brands", "roster", "overview", "history"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete day override.");

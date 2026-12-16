@@ -29,6 +29,7 @@ import { FloatingPopover } from "./FloatingPopover";
 import {
   fetchJsonCached,
   invalidateCacheDomains,
+  prefetchJsonCached,
   subscribeCache,
 } from "@/lib/clientCache";
 
@@ -258,7 +259,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           atRiskBrandCount?: number;
         }>(`/api/overview?month=${encodeURIComponent(selectedMonth)}`, {
           key: cacheKey,
-          staleAfterMs: 30_000,
+          staleAfterMs: 120_000,
           onBackgroundUpdate: applyOverview,
         });
         applyOverview(data);
@@ -273,6 +274,70 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [selectedMonth]);
 
+  const prefetchTimerRef = useRef<number | null>(null);
+
+  const clearPrefetchTimer = () => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
+    }
+  };
+
+  const scheduleRoutePrefetch = (href: string) => {
+    clearPrefetchTimer();
+    prefetchTimerRef.current = window.setTimeout(() => {
+      if (href === "/") {
+        if (viewMode === "MANAGER") {
+          prefetchJsonCached(
+            `/api/overview?month=${encodeURIComponent(selectedMonth)}`,
+            { key: `overview:${selectedMonth}`, staleAfterMs: 120_000 }
+          );
+        }
+      } else if (href === "/roster") {
+        const empId =
+          viewMode === "EMPLOYEE" && selectedEmployeeId ? selectedEmployeeId : null;
+        const key = empId
+          ? `roster:${selectedMonth}:emp:${empId}`
+          : `roster:${selectedMonth}:full`;
+        const url = empId
+          ? `/api/roster?month=${encodeURIComponent(selectedMonth)}&full=1&employeeId=${encodeURIComponent(empId)}`
+          : `/api/roster?month=${encodeURIComponent(selectedMonth)}&full=1`;
+        prefetchJsonCached(url, { key, staleAfterMs: 120_000 });
+      } else if (href === "/team") {
+        prefetchJsonCached("/api/employees?withDirectory=1", {
+          key: "employees:directory",
+          staleAfterMs: 120_000,
+        });
+      } else if (href === "/brands") {
+        if (viewMode === "EMPLOYEE" && !selectedEmployeeId) return;
+        const bKey =
+          viewMode === "EMPLOYEE"
+            ? `brands:emp:${selectedEmployeeId}`
+            : "brands:manager";
+        const bUrl =
+          viewMode === "EMPLOYEE"
+            ? `/api/brands?viewerRole=Employee&viewerEmployeeId=${encodeURIComponent(selectedEmployeeId)}`
+            : "/api/brands?viewerRole=Manager";
+        prefetchJsonCached(bUrl, { key: bKey, staleAfterMs: 120_000 });
+      } else if (href === "/leave") {
+        prefetchJsonCached("/api/leaves", {
+          key: "leaves:all",
+          staleAfterMs: 120_000,
+        });
+      } else if (href === "/history") {
+        prefetchJsonCached("/api/history?paginated=1&limit=30&offset=0", {
+          key: "history:all:30",
+          staleAfterMs: 120_000,
+        });
+      } else if (href === "/conflicts") {
+        prefetchJsonCached(
+          `/api/roster?month=${encodeURIComponent(selectedMonth)}`,
+          { key: `rosterSummary:${selectedMonth}`, staleAfterMs: 120_000 }
+        );
+      }
+    }, 85);
+  };
+
   const renderNavLink = (item: NavItem, isCompact: boolean) => {
     const isActive =
       item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -285,7 +350,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Link
         key={item.href}
         href={item.href}
-        onClick={() => setMobileOpen(false)}
+        onClick={() => {
+          clearPrefetchTimer();
+          setMobileOpen(false);
+        }}
+        onMouseEnter={() => scheduleRoutePrefetch(item.href)}
+        onFocus={() => scheduleRoutePrefetch(item.href)}
+        onMouseLeave={clearPrefetchTimer}
+        onBlur={clearPrefetchTimer}
         aria-current={isActive ? "page" : undefined}
         title={isCompact ? label : undefined}
         className={`group relative flex items-center gap-3 rounded-full px-4 py-2.5 text-[15px] transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] ${

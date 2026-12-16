@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validatePodLeadCandidate } from "@/lib/validators";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function PATCH(
   req: Request,
@@ -69,6 +70,7 @@ export async function PATCH(
       return pod;
     });
 
+    invalidateServerCache(["pods", "employees", "brands", "overview", "roster"]);
     return NextResponse.json(updated);
   } catch (err) {
     if (err instanceof Error && err.message === "POD_NOT_FOUND") {
@@ -94,6 +96,7 @@ export async function DELETE(
       }
       await tx.pod.delete({ where: { id } });
     });
+    invalidateServerCache(["pods", "employees", "brands", "overview", "roster"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete pod.");

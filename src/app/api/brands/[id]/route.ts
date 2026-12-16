@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { BrandPriority, BrandWorkStatus } from "@prisma/client";
 
 export async function PATCH(
@@ -84,6 +85,7 @@ export async function PATCH(
             : undefined,
       },
     });
+    invalidateServerCache(["brands", "overview", "roster"]);
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err, "Failed to update brand.");
@@ -97,6 +99,7 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     await prisma.brand.delete({ where: { id } });
+    invalidateServerCache(["brands", "employees", "bandwidth", "overview", "roster", "insights"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete brand.");

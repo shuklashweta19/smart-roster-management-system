@@ -29,11 +29,15 @@ interface CacheEntry<T> {
   stale: boolean;
 }
 
-const DEFAULT_STALE_MS = 30_000;
+const DEFAULT_STALE_MS = 120_000;
 
 const store = new Map<string, CacheEntry<unknown>>();
 const inFlight = new Map<string, Promise<unknown>>();
 const keyListeners = new Map<string, Set<(data: unknown) => void>>();
+
+export function getInFlightCount(): number {
+  return inFlight.size;
+}
 
 function notifyKey(key: string, data: unknown) {
   const listeners = keyListeners.get(key);
@@ -182,7 +186,7 @@ export async function fetchJsonCached<T>(
 
 const DOMAIN_PREFIXES: Record<Exclude<CacheDomain, "all">, string[]> = {
   overview: ["overview:", "/api/overview"],
-  roster: ["roster:", "/api/roster", "suggestions:", "/api/roster/suggestions", "leaveCalendar:", "/api/leaves/calendar"],
+  roster: ["roster:", "rosterSummary:", "/api/roster", "suggestions:", "/api/roster/suggestions", "leaveCalendar:", "/api/leaves/calendar"],
   employees: ["employees:", "/api/employees", "bandwidth:", "/api/bandwidth"],
   pods: ["pods:", "/api/pods"],
   processes: ["processes:", "/api/processes"],
@@ -196,6 +200,23 @@ const DOMAIN_PREFIXES: Record<Exclude<CacheDomain, "all">, string[]> = {
   suggestions: ["suggestions:", "/api/roster/suggestions"],
   leaveCalendar: ["leaveCalendar:", "/api/leaves/calendar"],
 };
+
+/**
+ * Safely warm the client cache on hover/focus without blocking or flooding Supabase
+ * when existing requests are already active.
+ */
+export function prefetchJsonCached<T>(
+  url: string,
+  options?: FetchCachedOptions<T> & { key?: string }
+): void {
+  const key = options?.key ?? url;
+  if (isCacheFresh(key) || inFlight.has(key) || inFlight.size >= 2) {
+    return;
+  }
+  void fetchJsonCached<T>(url, options).catch(() => {
+    // Prefetch errors are silently ignored; actual navigation will retry
+  });
+}
 
 function matchesPrefix(key: string, prefixes: string[]): boolean {
   return prefixes.some((p) => key.startsWith(p));

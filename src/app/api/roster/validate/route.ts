@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateAndPersistRoster } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function POST(req: Request) {
   try {
@@ -14,6 +15,7 @@ export async function POST(req: Request) {
     if (!result) {
       return jsonError(`No roster exists yet for ${monthKey}. Generate it first.`, 404);
     }
+    invalidateServerCache(["roster", "overview", "insights", "history"]);
 
     return NextResponse.json({
       monthKey,

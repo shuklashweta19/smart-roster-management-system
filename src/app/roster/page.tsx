@@ -221,7 +221,7 @@ export default function RosterPage() {
       try {
         const fresh = await fetchJsonCached<ApiRosterResponse>(url, {
           key,
-          staleAfterMs: 30_000,
+          staleAfterMs: 120_000,
           forceRefresh,
           onBackgroundUpdate: (updated) => setData(updated),
         });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { RosterStatus } from "@prisma/client";
 
 export async function PATCH(req: Request) {
@@ -63,6 +64,7 @@ export async function PATCH(req: Request) {
       return next;
     });
 
+    invalidateServerCache(["roster", "overview", "history"]);
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err, "Failed to update roster status.");

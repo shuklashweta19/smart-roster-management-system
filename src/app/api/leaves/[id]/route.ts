@@ -5,6 +5,7 @@ import {
   autoRepairDraftRostersForDates,
   groupDateRangeByMonth,
 } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { LeaveStatus } from "@prisma/client";
 
 export async function PATCH(
@@ -68,6 +69,7 @@ export async function PATCH(
       );
     }
 
+    invalidateServerCache(["leaves", "compOffs", "roster", "overview", "history"]);
     return NextResponse.json({ ...updated.leave, repairInfo });
   } catch (err) {
     if (err instanceof Error && err.message === "NOT_FOUND") {
@@ -102,6 +104,7 @@ export async function DELETE(
       }
       await tx.leaveRequest.delete({ where: { id } });
     });
+    invalidateServerCache(["leaves", "compOffs"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete leave request.");

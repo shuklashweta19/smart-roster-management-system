@@ -7,6 +7,7 @@ import {
   setCached,
   subscribeCache,
 } from "../clientCache";
+import { invalidateServerCache, withServerCache } from "../serverCache";
 import {
   buildDateMetaMap,
   pushToMultiMap,
@@ -70,6 +71,7 @@ describe("clientCache", () => {
 
   it("invalidates scoped domains without wiping unrelated metadata caches", () => {
     setCached("roster:2026-12:full", { exists: true });
+    setCached("rosterSummary:2026-12", { exists: true });
     setCached("suggestions:2026-12:bp1:2026-12-19", { candidates: [] });
     setCached("employees:minimal", [{ id: "e1" }]);
     setCached("pods:all", [{ id: "p1" }]);
@@ -77,9 +79,36 @@ describe("clientCache", () => {
     invalidateCacheDomains(["roster"]);
 
     expect(getCached("roster:2026-12:full")).toBeUndefined();
+    expect(getCached("rosterSummary:2026-12")).toBeUndefined();
     expect(getCached("suggestions:2026-12:bp1:2026-12-19")).toBeUndefined();
     expect(getCached("employees:minimal")).toEqual([{ id: "e1" }]);
     expect(getCached("pods:all")).toEqual([{ id: "p1" }]);
+  });
+
+  it("caches and invalidates server-side data cleanly with in-flight deduplication", async () => {
+    invalidateServerCache(["all"]);
+    let dbCalls = 0;
+    const loader = async () => {
+      dbCalls += 1;
+      await new Promise((r) => setTimeout(r, 10));
+      return { count: 32 };
+    };
+
+    const [a, b] = await Promise.all([
+      withServerCache("employees:minimal", 30_000, loader),
+      withServerCache("employees:minimal", 30_000, loader),
+    ]);
+    expect(dbCalls).toBe(1);
+    expect(a).toEqual({ count: 32 });
+    expect(b).toEqual({ count: 32 });
+
+    const c = await withServerCache("employees:minimal", 30_000, loader);
+    expect(dbCalls).toBe(1);
+    expect(c).toEqual({ count: 32 });
+
+    invalidateServerCache(["employees"]);
+    await withServerCache("employees:minimal", 30_000, loader);
+    expect(dbCalls).toBe(2);
   });
 
   it("notifies cache subscribers when shared key updates", () => {

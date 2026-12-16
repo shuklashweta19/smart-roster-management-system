@@ -109,7 +109,7 @@ export default function DashboardPage() {
           `/api/overview?month=${encodeURIComponent(selectedMonth)}`,
           {
             key,
-            staleAfterMs: 30_000,
+            staleAfterMs: 120_000,
             forceRefresh,
             onBackgroundUpdate: (updated) => setData(updated),
           }

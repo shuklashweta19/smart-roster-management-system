@@ -190,7 +190,7 @@ export default function BrandsPage() {
           "/api/bandwidth",
           {
             key: "bandwidth:today",
-            staleAfterMs: 30_000,
+            staleAfterMs: 120_000,
             forceRefresh,
             onBackgroundUpdate: (updated) => {
               if (updated?.employees) setBandwidthList(updated.employees);
@@ -238,7 +238,7 @@ export default function BrandsPage() {
         const [list, podList, procList] = await Promise.all([
           fetchJsonCached<BrandItem[]>(`/api/brands?${brandParams.toString()}`, {
             key: bKey,
-            staleAfterMs: 30_000,
+            staleAfterMs: 120_000,
             forceRefresh,
             onBackgroundUpdate: (updated) => {
               setBrands(updated);
@@ -249,13 +249,13 @@ export default function BrandsPage() {
           }),
           fetchJsonCached<PodOption[]>("/api/pods", {
             key: "pods:all",
-            staleAfterMs: 60_000,
+            staleAfterMs: 180_000,
             forceRefresh,
             onBackgroundUpdate: setPods,
           }),
           fetchJsonCached<ProcessOption[]>("/api/processes", {
             key: "processes:all",
-            staleAfterMs: 120_000,
+            staleAfterMs: 300_000,
             forceRefresh,
             onBackgroundUpdate: setProcesses,
           }),

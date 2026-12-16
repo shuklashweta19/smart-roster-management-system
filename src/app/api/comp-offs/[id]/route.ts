@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { CompOffStatus } from "@prisma/client";
 
 export async function PATCH(
@@ -24,6 +25,7 @@ export async function PATCH(
       where: { id },
       data: { status },
     });
+    invalidateServerCache(["compOffs", "leaves", "overview"]);
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err, "Failed to update comp-off.");

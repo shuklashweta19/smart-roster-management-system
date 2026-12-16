@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateAndPersistRoster } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { DayStatusCode } from "@prisma/client";
 
 /**
@@ -218,6 +219,7 @@ export async function PATCH(req: Request) {
 
     // Instant re-validation after manual edit
     const validation = await validateAndPersistRoster(monthKey);
+    invalidateServerCache(["roster", "overview", "insights", "history"]);
     const cellConflicts = (validation?.conflicts ?? []).filter(
       (c) =>
         c.date === dateStr &&

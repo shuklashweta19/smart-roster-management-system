@@ -1,32 +1,39 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
 import { CompOffStatus } from "@prisma/client";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const employeeId = searchParams.get("employeeId");
+    const todayIso = new Date().toISOString().slice(0, 10);
 
-    // Auto-expire any AVAILABLE comp-offs whose expiry date has passed
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    await prisma.compOff.updateMany({
-      where: {
-        status: CompOffStatus.AVAILABLE,
-        expiresAt: { lt: today },
-      },
-      data: { status: CompOffStatus.EXPIRED },
-    });
+    const compOffs = await withServerCache(
+      `compOffs:${employeeId ?? "all"}:${todayIso}`,
+      60_000,
+      async () => {
+        // Auto-expire any AVAILABLE comp-offs whose expiry date has passed
+        const today = new Date(`${todayIso}T00:00:00.000Z`);
+        await prisma.compOff.updateMany({
+          where: {
+            status: CompOffStatus.AVAILABLE,
+            expiresAt: { lt: today },
+          },
+          data: { status: CompOffStatus.EXPIRED },
+        });
 
-    const compOffs = await prisma.compOff.findMany({
-      where: employeeId ? { employeeId } : undefined,
-      orderBy: [{ status: "asc" }, { earnedDate: "desc" }],
-      include: {
-        employee: { select: { id: true, name: true, email: true } },
-        usedLeaveRequest: { select: { id: true, startDate: true, status: true } },
-      },
-    });
+        return prisma.compOff.findMany({
+          where: employeeId ? { employeeId } : undefined,
+          orderBy: [{ status: "asc" }, { earnedDate: "desc" }],
+          include: {
+            employee: { select: { id: true, name: true, email: true } },
+            usedLeaveRequest: { select: { id: true, startDate: true, status: true } },
+          },
+        });
+      }
+    );
     return NextResponse.json(compOffs);
   } catch (err) {
     return handleApiError(err, "Failed to load comp-offs.");
@@ -69,6 +76,7 @@ export async function POST(req: Request) {
       include: { employee: { select: { id: true, name: true } } },
     });
 
+    invalidateServerCache(["compOffs"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to record comp-off.");

@@ -27,6 +27,7 @@ import {
   fetchJsonCached,
   getCached,
   invalidateCacheDomains,
+  setCached,
 } from "@/lib/clientCache";
 
 interface ProcessItem {
@@ -186,56 +187,80 @@ export default function TeamPage() {
       };
 
       try {
-        const [list, podList, procList, ins] = await Promise.all([
-          fetchJsonCached<TeamEmployeeRecord[]>("/api/employees", {
-            key: "employees:full",
-            staleAfterMs: 30_000,
-            forceRefresh,
-            onBackgroundUpdate: (updated) => {
-              setEmployees(updated);
-              setSelectedEmp((prev) =>
-                prev ? updated.find((x) => x.id === prev.id) ?? null : null
-              );
-            },
-          }),
-          fetchJsonCached<PodItem[]>("/api/pods", {
-            key: "pods:all",
-            staleAfterMs: 60_000,
-            forceRefresh,
-            onBackgroundUpdate: setPods,
-          }),
-          fetchJsonCached<ProcessItem[]>("/api/processes", {
-            key: "processes:all",
-            staleAfterMs: 120_000,
-            forceRefresh,
-            onBackgroundUpdate: setProcesses,
-          }),
-          fetchJsonCached<{
-            fairnessScores?: Array<{
-              employeeId: string;
-              score?: number;
-              fairnessScore?: number;
-              workingDays?: number;
-              totalDaysWorked?: number;
-              weeklyOffs?: number;
-              weeklyOffsCount?: number;
-              replacementShifts?: number;
-              extraDaysWorked?: number;
-            }>;
-          }>(`/api/insights?month=${encodeURIComponent(selectedMonth)}&include=fairnessOnly`, {
-            key: `insights:fairness:${selectedMonth}`,
-            staleAfterMs: 30_000,
-            forceRefresh,
-            onBackgroundUpdate: applyFairness,
-          }).catch(() => null),
-        ]);
-        setEmployees(list);
+        // Primary single DB roundtrip for employees + pods + processes directory
+        const cachedEmps = !forceRefresh
+          ? getCached<TeamEmployeeRecord[]>("employees:full")
+          : undefined;
+        const cachedPods = !forceRefresh ? getCached<PodItem[]>("pods:all") : undefined;
+        const cachedProcs = !forceRefresh
+          ? getCached<ProcessItem[]>("processes:all")
+          : undefined;
+
+        if (cachedEmps && cachedPods && cachedProcs) {
+          setEmployees(cachedEmps);
+          setSelectedEmp((prev) =>
+            prev ? cachedEmps.find((x) => x.id === prev.id) ?? null : null
+          );
+          setPods(cachedPods);
+          setProcesses(cachedProcs);
+          setLoading(false);
+        }
+
+        const dir = await fetchJsonCached<{
+          employees: TeamEmployeeRecord[];
+          pods: PodItem[];
+          processes: ProcessItem[];
+        }>("/api/employees?withDirectory=1", {
+          key: "employees:directory",
+          staleAfterMs: 120_000,
+          forceRefresh,
+          onBackgroundUpdate: (updated) => {
+            setEmployees(updated.employees);
+            setSelectedEmp((prev) =>
+              prev ? updated.employees.find((x) => x.id === prev.id) ?? null : null
+            );
+            setPods(updated.pods);
+            setProcesses(updated.processes);
+            setCached("employees:full", updated.employees, 120_000);
+            setCached("pods:all", updated.pods, 180_000);
+            setCached("processes:all", updated.processes, 300_000);
+          },
+        });
+
+        setEmployees(dir.employees);
         setSelectedEmp((prev) =>
-          prev ? list.find((x) => x.id === prev.id) ?? null : null
+          prev ? dir.employees.find((x) => x.id === prev.id) ?? null : null
         );
-        setPods(podList);
-        setProcesses(procList);
-        applyFairness(ins);
+        setPods(dir.pods);
+        setProcesses(dir.processes);
+        setCached("employees:full", dir.employees, 120_000);
+        setCached("pods:all", dir.pods, 180_000);
+        setCached("processes:all", dir.processes, 300_000);
+        setLoading(false);
+
+        // Non-blocking secondary fairness badges fetched AFTER primary content renders
+        void fetchJsonCached<{
+          fairnessScores?: Array<{
+            employeeId: string;
+            score?: number;
+            fairnessScore?: number;
+            workingDays?: number;
+            totalDaysWorked?: number;
+            weeklyOffs?: number;
+            weeklyOffsCount?: number;
+            replacementShifts?: number;
+            extraDaysWorked?: number;
+          }>;
+        }>(`/api/insights?month=${encodeURIComponent(selectedMonth)}&include=fairnessOnly`, {
+          key: `insights:fairness:${selectedMonth}`,
+          staleAfterMs: 120_000,
+          forceRefresh,
+          onBackgroundUpdate: applyFairness,
+        })
+          .then((ins) => {
+            applyFairness(ins);
+          })
+          .catch(() => {});
       } finally {
         setLoading(false);
       }

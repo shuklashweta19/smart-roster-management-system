@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function PATCH(
   req: Request,
@@ -30,6 +31,7 @@ export async function PATCH(
       where: { id },
       data: { code, name, description, defaultWorkloadWeight },
     });
+    invalidateServerCache(["processes"]);
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err, "Failed to update process.");
@@ -43,6 +45,7 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     await prisma.process.delete({ where: { id } });
+    invalidateServerCache(["processes"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete process.");

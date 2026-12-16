@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateWeeklyOffPattern } from "@/lib/validators";
 import { autoRepairAllDraftRosters } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { SkillProficiency, WeeklyOffMode } from "@prisma/client";
 
 export async function PATCH(
@@ -151,6 +152,7 @@ export async function PATCH(
       `Employee availability/rules updated for ${updated.name}`
     );
 
+    invalidateServerCache(["employees", "roster", "overview", "insights", "history"]);
     return NextResponse.json({ ...updated, repairInfo });
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("SKILL_IN_USE:")) {
@@ -179,6 +181,7 @@ export async function DELETE(
       );
     }
     await prisma.employee.delete({ where: { id } });
+    invalidateServerCache(["employees", "pods", "roster", "overview", "insights"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete employee.");

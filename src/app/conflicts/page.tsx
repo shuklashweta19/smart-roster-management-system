@@ -197,7 +197,7 @@ export default function ConflictsPage() {
             `/api/roster?month=${encodeURIComponent(targetMonth)}`,
             {
               key: `rosterSummary:${targetMonth}`,
-              staleAfterMs: 30_000,
+              staleAfterMs: 120_000,
               forceRefresh,
               onBackgroundUpdate: (updated) => setData(updated),
             }
@@ -205,7 +205,7 @@ export default function ConflictsPage() {
           viewMode === "MANAGER"
             ? fetchJsonCached<{ employees?: BandwidthCandidate[] }>("/api/bandwidth", {
                 key: "bandwidth:today",
-                staleAfterMs: 30_000,
+                staleAfterMs: 120_000,
                 forceRefresh,
                 onBackgroundUpdate: (updated) => {
                   if (updated?.employees) setBandwidthList(updated.employees);
@@ -386,7 +386,7 @@ export default function ConflictsPage() {
           )}&brandProcessId=${encodeURIComponent(bpId)}&date=${encodeURIComponent(dateStr)}`,
           {
             key: sugKey,
-            staleAfterMs: 30_000,
+            staleAfterMs: 120_000,
             onBackgroundUpdate: (updated) => {
               if (active) applySuggestionJson(updated);
             },

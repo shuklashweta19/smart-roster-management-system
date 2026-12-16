@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { AssignmentType } from "@prisma/client";
 
 export async function POST(req: Request) {
@@ -63,6 +64,7 @@ export async function POST(req: Request) {
       },
     });
 
+    invalidateServerCache(["brands", "employees", "bandwidth"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create assignment.");
@@ -88,6 +90,7 @@ export async function PATCH(req: Request) {
         employee: { select: { id: true, name: true, email: true, podId: true } },
       },
     });
+    invalidateServerCache(["brands", "employees", "bandwidth"]);
     return NextResponse.json(updated);
   } catch (err) {
     return handleApiError(err, "Failed to update assignment.");
@@ -101,6 +104,7 @@ export async function DELETE(req: Request) {
     if (!id) return jsonError("Assignment id is required.");
 
     await prisma.brandProcessAssignment.delete({ where: { id } });
+    invalidateServerCache(["brands", "employees", "bandwidth"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to remove assignment.");

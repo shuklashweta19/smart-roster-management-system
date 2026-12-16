@@ -157,7 +157,7 @@ export default function LeavePage() {
     try {
       const lData = await fetchJsonCached<LeaveItem[]>("/api/leaves", {
         key: "leaves:all",
-        staleAfterMs: 30_000,
+        staleAfterMs: 120_000,
         forceRefresh,
         onBackgroundUpdate: setLeaves,
       });
@@ -173,7 +173,7 @@ export default function LeavePage() {
     try {
       const hData = await fetchJsonCached<HolidayItem[]>("/api/holidays", {
         key: "holidays:all",
-        staleAfterMs: 60_000,
+        staleAfterMs: 180_000,
         forceRefresh,
         onBackgroundUpdate: setHolidays,
       });
@@ -187,7 +187,7 @@ export default function LeavePage() {
     try {
       const cData = await fetchJsonCached<CompOffItem[]>("/api/comp-offs", {
         key: "compOffs:all",
-        staleAfterMs: 60_000,
+        staleAfterMs: 120_000,
         forceRefresh,
         onBackgroundUpdate: setCompOffs,
       });
@@ -254,7 +254,7 @@ export default function LeavePage() {
           `/api/leaves/calendar?employeeId=${encodeURIComponent(effectiveCalEmployee)}&month=${encodeURIComponent(calMonth)}`,
           {
             key: calKey,
-            staleAfterMs: 30_000,
+            staleAfterMs: 120_000,
             onBackgroundUpdate: (updated) => {
               if (!active) return;
               setCalExists(Boolean(updated.rosterExists));

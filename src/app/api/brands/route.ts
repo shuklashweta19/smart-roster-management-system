@@ -2,7 +2,66 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { computeBrandWorkStatus, filterBrandsForViewer } from "@/lib/workforce";
-import { AssignmentType, BrandPriority, BrandWorkStatus, CalendarType } from "@prisma/client";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
+import { AssignmentType, BrandPriority, BrandWorkStatus, CalendarType, Prisma } from "@prisma/client";
+
+interface BrandSqlRow {
+  id: string;
+  name: string;
+  websiteUrl: string | null;
+  description: string | null;
+  podId: string | null;
+  isActive: boolean;
+  manualStatus: BrandWorkStatus | null;
+  priority: BrandPriority;
+  contactName: string | null;
+  contactChannel: string | null;
+  handoverTasks: string | null;
+  pendingItems: string | null;
+  notes: string | null;
+  pod: { id: string; name: string } | null;
+  brandProcesses: Array<{
+    id: string;
+    brandId: string;
+    processId: string;
+    calendarType: CalendarType;
+    minStaff: number;
+    workloadWeight: number;
+    isActive: boolean;
+    process: {
+      id: string;
+      code: string;
+      name: string;
+      description: string | null;
+      defaultWorkloadWeight: number;
+    };
+    overrides: Array<{
+      id: string;
+      brandProcessId: string;
+      date: string;
+      isOpen: boolean;
+      minStaffOverride: number | null;
+      reason: string | null;
+    }>;
+    assignments: Array<{
+      id: string;
+      brandProcessId: string;
+      employeeId: string;
+      assignmentType: AssignmentType;
+      priority: number;
+      employee: {
+        id: string;
+        employeeCode: string | null;
+        name: string;
+        email: string;
+        podId: string | null;
+        isActive: boolean;
+        dailyWorkloadLimit: number;
+        skills: Array<{ processId: string; proficiency: string }>;
+      };
+    }>;
+  }>;
+}
 
 export async function GET(req: Request) {
   try {
@@ -15,83 +74,167 @@ export async function GET(req: Request) {
       return jsonError("viewerEmployeeId is required in Employee view.", 403);
     }
 
-    const [brands, rosterCoverRows] = await Promise.all([
-      prisma.brand.findMany({
-        orderBy: [{ pod: { name: "asc" } }, { name: "asc" }],
-        include: {
-          pod: { select: { id: true, name: true } },
-          brandProcesses: {
-            orderBy: { process: { code: "asc" } },
-            include: {
-              process: true,
-              overrides: { orderBy: { date: "asc" } },
-              assignments: {
-                orderBy: [{ assignmentType: "asc" }, { priority: "asc" }],
-                include: {
-                  employee: {
-                    select: {
-                      id: true,
-                      employeeCode: true,
-                      name: true,
-                      email: true,
-                      podId: true,
-                      isActive: true,
-                      dailyWorkloadLimit: true,
-                      skills: { select: { processId: true, proficiency: true } },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      }),
-      viewerRole === "Employee" && viewerEmployeeId
-        ? prisma.rosterBrandAssignment.findMany({
-            where: { employeeId: viewerEmployeeId },
-            select: {
-              employeeId: true,
-              brandProcess: { select: { brandId: true } },
-            },
-          })
-        : Promise.resolve([]),
-    ]);
+    const cacheKey = `brands:${viewerRole}:${viewerEmployeeId ?? "all"}`;
+    const enriched = await withServerCache(cacheKey, 60_000, async () => {
+      const rosterClause =
+        viewerRole === "Employee" && viewerEmployeeId
+          ? Prisma.sql`
+              COALESCE((
+                SELECT json_agg(json_build_object('brandId', bp."brandId", 'employeeId', rba."employeeId"))
+                FROM "RosterBrandAssignment" rba
+                JOIN "BrandProcess" bp ON bp.id = rba."brandProcessId"
+                WHERE rba."employeeId" = ${viewerEmployeeId}
+              ), '[]'::json)
+            `
+          : Prisma.sql`'[]'::json`;
 
-    const rosterBrandEmployees = new Map<string, string[]>();
-    for (const row of rosterCoverRows) {
-      const bId = row.brandProcess.brandId;
-      const list = rosterBrandEmployees.get(bId) ?? [];
-      if (!list.includes(row.employeeId)) list.push(row.employeeId);
-      rosterBrandEmployees.set(bId, list);
-    }
+      const rows = await prisma.$queryRaw<
+        Array<{
+          payload: {
+            brands: BrandSqlRow[];
+            rosterRows: Array<{ brandId: string; employeeId: string }>;
+          };
+        }>
+      >`
+        WITH emp_skills AS (
+          SELECT
+            s."employeeId",
+            json_agg(json_build_object('processId', s."processId", 'proficiency', s.proficiency)) AS skills
+          FROM "EmployeeProcessSkill" s
+          GROUP BY s."employeeId"
+        ),
+        ov_agg AS (
+          SELECT
+            ov."brandProcessId",
+            json_agg(json_build_object(
+              'id', ov.id,
+              'brandProcessId', ov."brandProcessId",
+              'date', to_char(ov.date, 'YYYY-MM-DD"T"00:00:00.000"Z"'),
+              'isOpen', ov."isOpen",
+              'minStaffOverride', ov."minStaffOverride",
+              'reason', ov.reason
+            ) ORDER BY ov.date ASC) AS overrides
+          FROM "BrandProcessOverride" ov
+          GROUP BY ov."brandProcessId"
+        ),
+        as_agg AS (
+          SELECT
+            a."brandProcessId",
+            json_agg(json_build_object(
+              'id', a.id,
+              'brandProcessId', a."brandProcessId",
+              'employeeId', a."employeeId",
+              'assignmentType', a."assignmentType",
+              'priority', a.priority,
+              'employee', json_build_object(
+                'id', emp.id,
+                'employeeCode', emp."employeeCode",
+                'name', emp.name,
+                'email', emp.email,
+                'podId', emp."podId",
+                'isActive', emp."isActive",
+                'dailyWorkloadLimit', emp."dailyWorkloadLimit",
+                'skills', COALESCE(es.skills, '[]'::json)
+              )
+            ) ORDER BY a."assignmentType" ASC, a.priority ASC) AS assignments
+          FROM "BrandProcessAssignment" a
+          JOIN "Employee" emp ON emp.id = a."employeeId"
+          LEFT JOIN emp_skills es ON es."employeeId" = emp.id
+          GROUP BY a."brandProcessId"
+        ),
+        bp_agg AS (
+          SELECT
+            bp."brandId",
+            json_agg(json_build_object(
+              'id', bp.id,
+              'brandId', bp."brandId",
+              'processId', bp."processId",
+              'calendarType', bp."calendarType",
+              'minStaff', bp."minStaff",
+              'workloadWeight', bp."workloadWeight",
+              'isActive', bp."isActive",
+              'process', json_build_object(
+                'id', pr.id,
+                'code', pr.code,
+                'name', pr.name,
+                'description', pr.description,
+                'defaultWorkloadWeight', pr."defaultWorkloadWeight"
+              ),
+              'overrides', COALESCE(oa.overrides, '[]'::json),
+              'assignments', COALESCE(aa.assignments, '[]'::json)
+            ) ORDER BY pr.code ASC) AS "brandProcesses"
+          FROM "BrandProcess" bp
+          JOIN "Process" pr ON pr.id = bp."processId"
+          LEFT JOIN ov_agg oa ON oa."brandProcessId" = bp.id
+          LEFT JOIN as_agg aa ON aa."brandProcessId" = bp.id
+          GROUP BY bp."brandId"
+        )
+        SELECT json_build_object(
+          'brands', COALESCE((
+            SELECT json_agg(row_to_json(b_row))
+            FROM (
+              SELECT
+                b.id,
+                b.name,
+                b."websiteUrl",
+                b.description,
+                b."podId",
+                b."isActive",
+                b."manualStatus",
+                b.priority,
+                b."contactName",
+                b."contactChannel",
+                b."handoverTasks",
+                b."pendingItems",
+                b.notes,
+                CASE WHEN pod.id IS NOT NULL THEN json_build_object('id', pod.id, 'name', pod.name) ELSE NULL END AS pod,
+                COALESCE(ba."brandProcesses", '[]'::json) AS "brandProcesses"
+              FROM "Brand" b
+              LEFT JOIN "Pod" pod ON pod.id = b."podId"
+              LEFT JOIN bp_agg ba ON ba."brandId" = b.id
+              ORDER BY pod.name ASC NULLS LAST, b.name ASC
+            ) b_row
+          ), '[]'::json),
+          'rosterRows', ${rosterClause}
+        ) AS payload
+      `;
 
-    const withRoster = brands.map((b) => ({
-      ...b,
-      rosterEmployeeIds: rosterBrandEmployees.get(b.id) ?? [],
-    }));
+      const payload = rows[0]?.payload ?? { brands: [], rosterRows: [] };
+      const rosterBrandEmployees = new Map<string, string[]>();
+      for (const row of payload.rosterRows ?? []) {
+        const list = rosterBrandEmployees.get(row.brandId) ?? [];
+        if (!list.includes(row.employeeId)) list.push(row.employeeId);
+        rosterBrandEmployees.set(row.brandId, list);
+      }
 
-    const scopedBrands = filterBrandsForViewer({
-      brands: withRoster,
-      viewerRole,
-      viewerEmployeeId,
-    });
+      const withRoster = (payload.brands ?? []).map((b) => ({
+        ...b,
+        rosterEmployeeIds: rosterBrandEmployees.get(b.id) ?? [],
+      }));
 
-    const enriched = scopedBrands.map(({ rosterEmployeeIds: _ignored, ...brand }) => {
-      void _ignored;
-      const computedStatus = computeBrandWorkStatus({
-        isActive: brand.isActive,
-        manualStatus: brand.manualStatus,
+      const scopedBrands = filterBrandsForViewer({
+        brands: withRoster,
+        viewerRole,
+        viewerEmployeeId,
       });
 
-      const totalWorkloadWeight = brand.brandProcesses
-        .filter((bp) => bp.isActive)
-        .reduce((sum, bp) => sum + bp.workloadWeight, 0);
+      return scopedBrands.map(({ rosterEmployeeIds: _ignored, ...brand }) => {
+        void _ignored;
+        const computedStatus = computeBrandWorkStatus({
+          isActive: brand.isActive,
+          manualStatus: brand.manualStatus,
+        });
 
-      return {
-        ...brand,
-        computedStatus,
-        totalWorkloadWeight,
-      };
+        const totalWorkloadWeight = brand.brandProcesses
+          .filter((bp) => bp.isActive)
+          .reduce((sum, bp) => sum + bp.workloadWeight, 0);
+
+        return {
+          ...brand,
+          computedStatus,
+          totalWorkloadWeight,
+        };
+      });
     });
 
     return NextResponse.json(enriched);
@@ -298,6 +441,7 @@ export async function POST(req: Request) {
       });
     });
 
+    invalidateServerCache(["brands", "history"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create brand.");

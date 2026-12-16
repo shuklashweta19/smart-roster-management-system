@@ -5,6 +5,7 @@ import { formatDateISO } from "@/lib/validators";
 import { getMonthDates } from "@/lib/scheduler/calendar";
 import { loadSchedulerInput, validateAndPersistRoster } from "@/lib/scheduler/service";
 import { rankReplacementCandidates } from "@/lib/scheduler/insights";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { LeaveStatus, LeaveType } from "@prisma/client";
 
 export async function POST(req: Request) {
@@ -284,6 +285,7 @@ export async function POST(req: Request) {
     });
 
     const validation = await validateAndPersistRoster(monthKey);
+    invalidateServerCache(["all"]);
 
     return NextResponse.json({
       confirmed: true,

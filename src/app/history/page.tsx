@@ -112,7 +112,7 @@ export default function HistoryPage() {
         `/api/history?${qs.toString()}`,
         {
           key,
-          staleAfterMs: 30_000,
+          staleAfterMs: 120_000,
           forceRefresh,
           onBackgroundUpdate: (updated) => {
             setEntries(updated.entries);
