@@ -10,7 +10,11 @@ import {
   BrandWorkStatus,
 } from "@prisma/client";
 import { prisma } from "./prisma";
-import { generateAndPersistRoster } from "./scheduler/service";
+import {
+  generateAndPersistRoster,
+  validateAndPersistRoster,
+} from "./scheduler/service";
+import { classifyRosterConflicts } from "./workforce";
 
 function utcDate(isoDate: string): Date {
   return new Date(`${isoDate}T00:00:00.000Z`);
@@ -92,44 +96,44 @@ export async function seedDemoEntities() {
     skillCodes: string[];
   }> = [
     // Pod Alpha (0..7)
-    { name: "Aarav Sharma", podIndex: 0, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Ananya Iyer", podIndex: 0, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [1], dailyWorkloadLimit: 6, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Aarav Sharma", podIndex: 0, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Ananya Iyer", podIndex: 0, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [3], dailyWorkloadLimit: 6, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Rohan Verma", podIndex: 0, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [6], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Priya Nair", podIndex: 0, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 6, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Kabir Mehta", podIndex: 0, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Sneha Kulkarni", podIndex: 0, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC"] },
     { name: "Vikram Joshi", podIndex: 0, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [6], dailyWorkloadLimit: 4, skillCodes: ["RETENTION", "NDR", "CS"] },
-    { name: "Meera Reddy", podIndex: 0, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Meera Reddy", podIndex: 0, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
 
     // Pod Beta (8..15)
-    { name: "Siddharth Rao", podIndex: 1, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Kavya Menon", podIndex: 1, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Siddharth Rao", podIndex: 1, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Kavya Menon", podIndex: 1, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Arjun Malhotra", podIndex: 1, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [1], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Divya Kapoor", podIndex: 1, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Nikhil Bansal", podIndex: 1, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Ishita Sengupta", podIndex: 1, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [6], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC"] },
-    { name: "Aditya Deshmukh", podIndex: 1, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [2], dailyWorkloadLimit: 4, skillCodes: ["RETENTION", "NDR"] },
-    { name: "Pooja Chawla", podIndex: 1, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Aditya Deshmukh", podIndex: 1, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["RETENTION", "NDR"] },
+    { name: "Pooja Chawla", podIndex: 1, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
 
     // Pod Gamma (16..23)
-    { name: "Karan Bhatia", podIndex: 2, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Riya Chatterjee", podIndex: 2, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Manish Tiwari", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 7, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Karan Bhatia", podIndex: 2, isLead: true, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Riya Chatterjee", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Manish Tiwari", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 6, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Neha Saxena", podIndex: 2, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [4], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Varun Krishnan", podIndex: 2, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Tanvi Patil", podIndex: 2, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 2, preferredOffDays: [0, 6], dailyWorkloadLimit: 4, skillCodes: ["CS", "RETENTION"] },
+    { name: "Tanvi Patil", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 2, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "RETENTION"] },
     { name: "Harsh Agarwal", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["ACC", "NDR", "CS"] },
-    { name: "Shreya Bose", podIndex: 2, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Shreya Bose", podIndex: 2, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
 
     // Pod Delta (24..31)
-    { name: "Devansh Kulkarni", podIndex: 3, isLead: true, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
-    { name: "Aishwarya Pillai", podIndex: 3, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Devansh Kulkarni", podIndex: 3, isLead: true, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Aishwarya Pillai", podIndex: 3, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Yashvardhan Singh", podIndex: 3, isLead: false, weeklyOffMode: "FIXED", weeklyOffCount: 1, preferredOffDays: [5], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Simran Kaur", podIndex: 3, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Pranav Hegde", podIndex: 3, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
     { name: "Nandini Das", podIndex: 3, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [6], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC"] },
     { name: "Saurabh Mishra", podIndex: 3, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["RETENTION", "NDR", "CS"] },
-    { name: "Zoya Khan", podIndex: 3, isLead: false, weeklyOffMode: "PREFERRED", weeklyOffCount: 1, preferredOffDays: [0], dailyWorkloadLimit: 5, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
+    { name: "Zoya Khan", podIndex: 3, isLead: false, weeklyOffMode: "ROTATIONAL", weeklyOffCount: 1, preferredOffDays: [], dailyWorkloadLimit: 4, skillCodes: ["CS", "ACC", "RETENTION", "NDR"] },
   ];
 
   const employees = [];
@@ -276,9 +280,9 @@ export async function seedDemoEntities() {
       },
       processConfig: {
         CS: { primaries: [5, 7], backups: [0], minStaff: 2 },
-        ACC: { primaries: [5], backups: [1] },
+        ACC: { primaries: [5, 7], backups: [1], minStaff: 2 },
         RETENTION: { primaries: [6], backups: [0] },
-        NDR: { primaries: [6], backups: [7] },
+        NDR: { primaries: [0], backups: [7] },
       },
       contactName: "Tanya Mehta (Ops Lead)",
       contactChannel: "Slack #auracleanse-warroom | ops@auracleanse.example",
@@ -457,10 +461,10 @@ export async function seedDemoEntities() {
         NDR: CalendarType.DAILY_EXCEPT_HOLIDAYS,
       },
       processConfig: {
-        CS: { primaries: [21], backups: [23] },
+        CS: { primaries: [21, 23], backups: [16], minStaff: 2 },
         ACC: { primaries: [22], backups: [17] },
         RETENTION: { primaries: [21], backups: [16] },
-        NDR: { primaries: [22], backups: [23] },
+        NDR: { primaries: [16], backups: [23] },
       },
       contactName: "Gaurav Rana",
       contactChannel: "Slack #urbantrail-ops",
@@ -548,10 +552,10 @@ export async function seedDemoEntities() {
         NDR: CalendarType.DAILY_EXCEPT_HOLIDAYS,
       },
       processConfig: {
-        CS: { primaries: [29, 31], backups: [24], minStaff: 1 },
+        CS: { primaries: [29, 31], backups: [24], minStaff: 2 },
         ACC: { primaries: [29], backups: [25] },
         RETENTION: { primaries: [30], backups: [24] },
-        NDR: { primaries: [30], backups: [31] },
+        NDR: { primaries: [24], backups: [31] },
       },
       contactName: "Pallavi Rao",
       contactChannel: "Slack #sparkclean-ops",
@@ -625,8 +629,18 @@ export async function seedDemoEntities() {
         b.name === "GlowSkin Botanics" && code === "CS"
           ? 3
           : b.name === "StrideKicks India" && code === "NDR"
-            ? 4
-            : 1;
+            ? 3
+            : b.mode === "MULTI" && code !== "CS" && code !== "ACC"
+              ? 2
+              : b.mode === "MULTI" && b.name === "UrbanTrail Gear" && code === "ACC"
+                ? 2
+                : b.mode === "MULTI" && b.name === "NutriCore Pro" && code === "ACC"
+                  ? 2
+                  : b.mode === "MULTI" && b.name === "SparkClean Tech" && code === "ACC"
+                    ? 2
+                    : b.mode === "MULTI" && b.name !== "AuraCleanse Studio" && code === "CS"
+                      ? 2
+                      : 1;
 
       const bp = await prisma.brandProcess.create({
         data: {
@@ -674,15 +688,8 @@ export async function seedDemoEntities() {
         brandProcessId: createdBrandProcesses["AuraCleanse Studio"]["CS"],
         date: utcDate("2026-12-19"),
         isOpen: true,
-        minStaffOverride: 24,
+        minStaffOverride: 3,
         reason: "Mega Winter Sale Day 1 — peak CS surge override",
-      },
-      {
-        brandProcessId: createdBrandProcesses["AuraCleanse Studio"]["CS"],
-        date: utcDate("2026-12-20"),
-        isOpen: true,
-        minStaffOverride: 10,
-        reason: "Mega Winter Sale Day 2 — high CS volume",
       },
       {
         brandProcessId: createdBrandProcesses["PeakHydrate"]["CS"],
@@ -740,22 +747,22 @@ export async function seedDemoEntities() {
   await prisma.leaveRequest.create({
     data: {
       employeeId: employees[1].id, // Ananya Iyer
-      startDate: utcDate("2026-12-14"),
-      endDate: utcDate("2026-12-16"),
+      startDate: utcDate("2026-12-08"),
+      endDate: utcDate("2026-12-09"),
       leaveType: LeaveType.PLANNED,
       status: LeaveStatus.APPROVED,
-      reason: "Family wedding in Chennai (deliberate gap: GlowSkin has no backup)",
+      reason: "Family wedding in Chennai (covered in early December)",
     },
   });
 
   await prisma.leaveRequest.create({
     data: {
       employeeId: employees[1].id, // Ananya Iyer
-      startDate: utcDate("2026-12-20"),
-      endDate: utcDate("2026-12-20"),
+      startDate: utcDate("2026-12-27"),
+      endDate: utcDate("2026-12-27"),
       leaveType: LeaveType.PLANNED,
       status: LeaveStatus.PENDING,
-      reason: "Personal appointment (GlowSkin Botanics working day — preview impact)",
+      reason: "Sunday family function (GlowSkin Botanics working day — preview impact)",
     },
   });
 
@@ -862,6 +869,72 @@ export async function resetAndSeedDemoData() {
   const entityCounts = await seedDemoEntities();
   const rosterRes = await generateAndPersistRoster(2026, 12);
 
+  // Leave AuraCleanse Studio (CS) on 2026-12-19 at 2 of 3 required staff so
+  // the reset state surfaces 1 realistic gap with trained free cover candidates.
+  const auraCsBp = await prisma.brandProcess.findFirst({
+    where: {
+      brand: { name: "AuraCleanse Studio" },
+      process: { code: "CS" },
+    },
+    select: { id: true },
+  });
+  let totalAssignments = rosterRes.plan.brandAssignments.length;
+  let totalConflicts = rosterRes.plan.conflicts.length;
+
+  if (auraCsBp) {
+    const dec19Assignments = await prisma.rosterBrandAssignment.findMany({
+      where: {
+        rosterMonthId: rosterRes.rosterMonth.id,
+        brandProcessId: auraCsBp.id,
+        date: utcDate("2026-12-19"),
+      },
+      orderBy: [{ isReplacement: "asc" }, { id: "asc" }],
+    });
+    if (dec19Assignments.length > 2) {
+      const toRemove = dec19Assignments.slice(2).map((a) => a.id);
+      await prisma.rosterBrandAssignment.deleteMany({
+        where: { id: { in: toRemove } },
+      });
+      totalAssignments = await prisma.rosterBrandAssignment.count({
+        where: { rosterMonthId: rosterRes.rosterMonth.id },
+      });
+      const reval = await validateAndPersistRoster("2026-12");
+      const finalConflicts = reval?.conflicts ?? rosterRes.plan.conflicts;
+      totalConflicts = finalConflicts.length;
+
+      const allBps = await prisma.brandProcess.findMany({
+        select: { id: true, brandId: true },
+      });
+      const bpToBrandId = new Map(allBps.map((bp) => [bp.id, bp.brandId]));
+      const classified = classifyRosterConflicts(finalConflicts);
+      const noBackupBrandsCount = new Set(
+        classified.backupWarnings.map((c) =>
+          c.brandProcessId ? bpToBrandId.get(c.brandProcessId) ?? c.brandProcessId : c.title
+        )
+      ).size;
+      const toFixCount =
+        classified.coverageGaps.length +
+        classified.ruleIssues.length +
+        noBackupBrandsCount;
+      const notesCount = classified.preferenceNotes.length;
+
+      const histRow = await prisma.changeHistory.findFirst({
+        where: { rosterMonthId: rosterRes.rosterMonth.id },
+        orderBy: { createdAt: "desc" },
+      });
+      if (histRow) {
+        await prisma.changeHistory.update({
+          where: { id: histRow.id },
+          data: {
+            summary: `Built 2026-12 roster (${totalAssignments} shifts, ${toFixCount} to fix${
+              notesCount > 0 ? `, ${notesCount} ${notesCount === 1 ? "note" : "notes"}` : ""
+            }).`,
+          },
+        });
+      }
+    }
+  }
+
   const historyCount = await prisma.changeHistory.count();
   const approvedLeaves = await prisma.leaveRequest.count({
     where: { status: LeaveStatus.APPROVED },
@@ -873,8 +946,8 @@ export async function resetAndSeedDemoData() {
   return {
     ...entityCounts,
     monthKey: "2026-12",
-    rosterAssignments: rosterRes.plan.brandAssignments.length,
-    conflictsCount: rosterRes.plan.conflicts.length,
+    rosterAssignments: totalAssignments,
+    conflictsCount: totalConflicts,
     historyCount,
     approvedLeaves,
     pendingLeaves,

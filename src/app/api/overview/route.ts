@@ -121,13 +121,13 @@ export async function GET(req: Request) {
       ? new Date(Date.UTC(rosterSummary.year, rosterSummary.month, 0)).getUTCDate()
       : 30;
     const totalMonthlySlots = Math.max(1, rosterDaysInMonth * totalActiveProcesses);
+    const rawCoveragePct = Math.round(
+      ((totalMonthlySlots - monthGapsCount) / totalMonthlySlots) * 100
+    );
     const coveragePercent = rosterSummary
       ? Math.max(
           0,
-          Math.min(
-            100,
-            Math.round(((totalMonthlySlots - monthGapsCount) / totalMonthlySlots) * 100)
-          )
+          Math.min(monthGapsCount > 0 ? 99 : 100, rawCoveragePct)
         )
       : Math.round((assignedProcessesCount / totalActiveProcesses) * 100);
 

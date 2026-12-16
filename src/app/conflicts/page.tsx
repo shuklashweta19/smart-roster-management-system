@@ -392,10 +392,25 @@ export default function ConflictsPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not build schedule.");
-      const count = Number(json.totalConflicts ?? 0);
+      const list: ConflictItem[] = Array.isArray(json.conflicts) ? json.conflicts : [];
+      const genGaps = list.filter((c) => isCoverageGapType(c.conflictType)).length;
+      const genRules = list.filter((c) => isRuleWarningType(c.conflictType)).length;
+      const genBackupBrands = new Set(
+        list
+          .filter((c) => c.severity === "AT_RISK" && c.conflictType === "NO_BACKUP_RISK")
+          .map(
+            (c) =>
+              c.brandProcess?.brand.name ??
+              c.title.replace(/^No backup:\s*/i, "").replace(/\s*\([^)]+\)$/, "")
+          )
+      ).size;
+      const genToFix = genGaps + genRules + genBackupBrands;
+      const genNotes = list.filter((c) => c.severity === "INFO").length;
       setNotice(
-        count > 0
-          ? `Schedule ready. ${count} ${count === 1 ? "item needs" : "items need"} your attention.`
+        genToFix > 0 || genNotes > 0
+          ? `Schedule ready. ${genToFix} to fix${
+              genNotes > 0 ? ` and ${genNotes} ${genNotes === 1 ? "note" : "notes"}` : ""
+            }.`
           : "Schedule ready. Everything is covered."
       );
       await loadRosterSummary(monthKey);
@@ -498,6 +513,7 @@ export default function ConflictsPage() {
 
   const gapCount = datedGaps.length;
   const riskCount = brandRiskGroups.length + otherAtRisk.length;
+  const toFixCount = gapCount + ruleWarnings.length + riskCount;
   const infoCount = infoNotes.length;
   const totalVisibleRows =
     visibleDatedGaps.length +
@@ -647,7 +663,9 @@ export default function ConflictsPage() {
           <div className="lg:col-span-5 panel-dark p-4 space-y-4 max-h-[700px] overflow-y-auto">
             <div className="px-1 flex items-center justify-between text-xs text-[var(--text-on-dark-muted)]">
               <span>
-                {totalVisibleRows} {totalVisibleRows === 1 ? "item" : "items"}
+                {severityFilter === "ALL"
+                  ? `${toFixCount} to fix${infoCount > 0 ? ` · ${infoCount} ${infoCount === 1 ? "note" : "notes"}` : ""}`
+                  : `${totalVisibleRows} ${totalVisibleRows === 1 ? "item" : "items"}`}
               </span>
               <span>Click one to review</span>
             </div>

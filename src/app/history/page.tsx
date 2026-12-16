@@ -143,11 +143,12 @@ export default function HistoryPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Could not undo change.");
-      const count = Number(json.totalConflicts ?? 0);
+      const count = Number(json.toFixCount ?? json.totalConflicts ?? 0);
+      const notes = Number(json.notesCount ?? 0);
       setFeedback(
-        `Change undone and ${json.monthKey} re-checked (${count} ${
-          count === 1 ? "item needs" : "items need"
-        } attention).`
+        `Change undone and ${json.monthKey} re-checked (${count} to fix${
+          notes > 0 ? `, ${notes} ${notes === 1 ? "note" : "notes"}` : ""
+        }).`
       );
       await loadHistory(monthFilter);
     } catch (err) {

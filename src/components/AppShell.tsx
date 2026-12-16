@@ -279,13 +279,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {showCountBadge && !isCompact && (
           <span
-            className={`inline-flex min-w-6 items-center justify-center rounded-full px-2 py-0.5 text-xs font-semibold ${
+            title={`${attentionCount} items to fix (open gaps, rule issues, and brands without backup)`}
+            className={`inline-flex shrink-0 items-center justify-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
               isActive
                 ? "bg-[var(--bg-dark)] text-[var(--text-on-dark)]"
                 : "bg-[var(--status-gap)] text-white"
             }`}
           >
-            {attentionCount > 99 ? "99+" : attentionCount}
+            {attentionCount > 99 ? "99+ to fix" : `${attentionCount} to fix`}
           </span>
         )}
         {showCountBadge && isCompact && (

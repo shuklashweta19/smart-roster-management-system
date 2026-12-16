@@ -5,6 +5,7 @@ export { groupDateRangeByMonth };
 import { generateRosterPlan } from "./solver";
 import { repairAffectedDaysPlan } from "./repair";
 import { validateRosterPlan } from "./validator";
+import { classifyRosterConflicts } from "@/lib/workforce";
 import type {
   PlannedBrandAssignment,
   PlannedDayStatus,
@@ -203,6 +204,19 @@ export async function generateAndPersistRoster(year: number, month: number) {
       });
     }
 
+    const classifiedHistory = classifyRosterConflicts(plan.conflicts);
+    const bpToBrandId = new Map(input.brandProcesses.map((bp) => [bp.id, bp.brandId]));
+    const noBackupBrandsCount = new Set(
+      classifiedHistory.backupWarnings.map((c) =>
+        c.brandProcessId ? bpToBrandId.get(c.brandProcessId) ?? c.brandProcessId : c.title
+      )
+    ).size;
+    const toFixCount =
+      classifiedHistory.coverageGaps.length +
+      classifiedHistory.ruleIssues.length +
+      noBackupBrandsCount;
+    const notesCount = classifiedHistory.preferenceNotes.length;
+
     await tx.changeHistory.create({
       data: {
         rosterMonthId: rosterMonth.id,
@@ -210,7 +224,9 @@ export async function generateAndPersistRoster(year: number, month: number) {
         actorName: "Operations Manager",
         actionType: "GENERATE_ROSTER",
         entityType: "RosterMonth",
-        summary: `Generated ${monthKey} roster (${plan.brandAssignments.length} assignments, ${plan.conflicts.length} flagged issues).`,
+        summary: `Built ${monthKey} roster (${plan.brandAssignments.length} shifts, ${toFixCount} to fix${
+          notesCount > 0 ? `, ${notesCount} ${notesCount === 1 ? "note" : "notes"}` : ""
+        }).`,
         reason: "Monthly deterministic schedule generation",
         affectedDates: plan.dates,
       },

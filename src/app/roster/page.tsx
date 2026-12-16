@@ -259,9 +259,9 @@ export default function RosterPage() {
           (c) =>
             c.brandProcess?.brand?.id ??
             c.brandProcess?.brand?.name ??
-            c.brandProcessId ??
-            c.title ??
-            "unknown"
+            (c.title
+              ? c.title.replace(/^No backup:\s*/i, "").replace(/\s*\([^)]+\)$/, "")
+              : c.brandProcessId ?? "unknown")
         )
       ).size;
       if (genGapCount > 0 || genRuleCount > 0) {

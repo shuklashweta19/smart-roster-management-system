@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateAndPersistRoster } from "@/lib/scheduler/service";
+import { classifyRosterConflicts } from "@/lib/workforce";
 import { DayStatusCode, LeaveStatus, RosterStatus } from "@prisma/client";
 
 interface SnapshotCell {
@@ -242,11 +243,39 @@ export async function POST(
     });
 
     const validation = await validateAndPersistRoster(roster.monthKey);
+    const allConflicts = validation?.conflicts ?? [];
+    const classified = classifyRosterConflicts(allConflicts);
+    const bpIds = Array.from(
+      new Set(
+        classified.backupWarnings
+          .map((c) => c.brandProcessId)
+          .filter((id): id is string => Boolean(id))
+      )
+    );
+    const bpRows =
+      bpIds.length > 0
+        ? await prisma.brandProcess.findMany({
+            where: { id: { in: bpIds } },
+            select: { id: true, brandId: true },
+          })
+        : [];
+    const bpToBrand = new Map(bpRows.map((bp) => [bp.id, bp.brandId]));
+    const noBackupBrandCount = new Set(
+      classified.backupWarnings.map((c) =>
+        c.brandProcessId ? bpToBrand.get(c.brandProcessId) ?? c.brandProcessId : c.title
+      )
+    ).size;
+    const toFixCount =
+      classified.coverageGaps.length +
+      classified.ruleIssues.length +
+      noBackupBrandCount;
 
     return NextResponse.json({
       undone: true,
       monthKey: roster.monthKey,
-      totalConflicts: validation?.conflicts.length ?? 0,
+      totalConflicts: allConflicts.length,
+      toFixCount,
+      notesCount: classified.preferenceNotes.length,
     });
   } catch (err) {
     return handleApiError(err, "Failed to undo change.");
