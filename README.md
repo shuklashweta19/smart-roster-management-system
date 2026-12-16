@@ -146,8 +146,12 @@ Copy `.env.example` to `.env` (never commit `.env` to GitHub — it is listed in
 DATABASE_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:6543/postgres?pgbouncer=true"
 
 # Supabase Direct Connection String (port 5432)
-# Used by Prisma CLI for migrations (`npx prisma migrate deploy`).
+# Used by Prisma CLI for migrations (`npx prisma migrate deploy`), `npm run db:seed`, and `npm run demo:reset`.
 DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supabase.co:5432/postgres"
+
+# Optional safety guard for the in-app "Reset demo data" button (`POST /api/demo/reset`).
+# Set to "true" only when you want managers to be able to reset the demo database from the UI.
+ALLOW_DEMO_RESET="false"
 ```
 
 > **Note:** `src/lib/prisma.ts` also automatically appends `pgbouncer=true` if a Supabase pooler URL (`pooler.supabase.com` or `:6543/`) is provided without it.
@@ -192,12 +196,12 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
   ```bash
   npm run db:seed
   ```
-  `prisma/seed.ts` checks if employees already exist and safely skips seeding if the database is already populated (preventing duplicates or accidental overwrites).
+  `prisma/seed.ts` automatically uses `DIRECT_URL` (when set), prints the target database host (never the password), checks if employees already exist (skipping safely if populated), and prompts for `"yes"` confirmation before wiping or reseeding tables.
 - **Clean demo reset (wipe + reseed + fresh December 2026 roster with 1 history entry)**:
   ```bash
   npm run demo:reset
   ```
-  *(Or use **Reset demo data** inside the Manager header user menu.)*
+  Uses `DIRECT_URL` (when set), prints the target host, and requires typing `"yes"` to confirm before wiping data. *(You can also use **Reset demo data** inside the Manager header user menu when `ALLOW_DEMO_RESET="true"` is set.)*
 - **Force reset via seed script**:
   ```bash
   SEED_RESET=true npm run db:seed
@@ -206,38 +210,35 @@ DIRECT_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@db.[PROJECT-REF].supa
 
 ---
 
-## 8. Production Deployment Instructions (Supabase + Vercel)
+## 8. Deployment
 
-### Step 1: Prepare Supabase PostgreSQL
-1. Create a new project in [Supabase](https://supabase.com).
-2. Open **Project Settings → Database → Connection String**:
-   - Copy the **Transaction Pooler** string (port `6543`, append `?pgbouncer=true`) → this is `DATABASE_URL`.
-   - Copy the **Direct Connection** string (port `5432`) → this is `DIRECT_URL`.
-3. From your local machine (with `DATABASE_URL` and `DIRECT_URL` pointing to Supabase in `.env`), push the schema and seed the fictional data:
+Follow these steps to deploy the app to Vercel with a hosted Supabase PostgreSQL database:
+
+1. **Create a Supabase project**:
+   - Create a new project in [Supabase](https://supabase.com).
+   - Open **Project Settings → Database → Connection String**:
+     - Copy the **Transaction Pooler** URI (port `6543`, with `?pgbouncer=true`) → `DATABASE_URL`.
+     - Copy the **Direct Connection** URI (port `5432`) → `DIRECT_URL`.
+2. **Set environment variables**:
+   - **Locally (`.env`, gitignored)**: Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `DIRECT_URL`, and `ALLOW_DEMO_RESET` (`"false"` by default, or `"true"` if you want the UI **Reset demo data** button active). Verify `git status` never includes `.env`.
+   - **In Vercel**: Import your GitHub repository in [Vercel](https://vercel.com) and add `DATABASE_URL`, `DIRECT_URL`, and `ALLOW_DEMO_RESET` (`"false"` or `"true"`) under **Project Configuration → Environment Variables**.
+3. **Run `npx prisma migrate deploy`**:
+   From your local machine (with `DATABASE_URL` and `DIRECT_URL` in `.env` pointing to Supabase), apply all SQL migrations to the hosted database:
    ```bash
    npx prisma migrate deploy
+   ```
+4. **Run the seed**:
+   Populate the hosted Supabase database with the demo team, 20 brands, calendars, leaves, and starter roster (the script uses `DIRECT_URL`, prints the target Supabase host, and asks for `"yes"` confirmation before wiping):
+   ```bash
    npm run db:seed
    ```
-
-### Step 2: Push Code to GitHub
-1. Verify `.env` is **not** staged (`git status` should show `.env.example`, never `.env`).
-2. Commit and push to your GitHub repository:
-   ```bash
-   git add .
-   git commit -m "Smart Roster Management System"
-   git remote add origin <your-github-repo-url>
-   git push -u origin main
-   ```
-
-### Step 3: Deploy on Vercel
-1. Import your GitHub repository in [Vercel](https://vercel.com).
-2. Open **Vercel Project Configuration → Environment Variables**:
-   - `DATABASE_URL` = Supabase Transaction Pooler URL (`...:6543/postgres?pgbouncer=true`)
-   - `DIRECT_URL` = Supabase Direct Connection URL (`...:5432/postgres`)
-3. Build settings (already configured in `package.json`):
-   - **Build Command**: `npm run build` (runs `prisma generate && next build --webpack`)
-   - **Install Command**: `npm install` (also runs `postinstall`: `prisma generate`)
-4. Click **Deploy**.
+   *(To wipe an existing demo database and rebuild from scratch, run `npm run demo:reset` and type `yes`.)*
+5. **Deploy on Vercel**:
+   - Push your branch to GitHub (`git status` should show `.env.example`, never `.env`).
+   - Verify Vercel build defaults match `package.json` (`Install Command`: `npm install`, which runs `postinstall`: `prisma generate`; `Build Command`: `npm run build`, which runs `prisma generate && next build --webpack`).
+   - Click **Deploy**.
+6. **Open the live link**:
+   - Once the Vercel deployment succeeds, click **Visit** (or open your `https://<project>.vercel.app` URL) and check `/` (Dashboard) and `/roster` to confirm live Supabase data loads cleanly.
 
 ---
 

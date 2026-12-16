@@ -7,7 +7,9 @@ function getPooledDatabaseUrl(): string | undefined {
   // Supabase's Transaction Pooler (port 6543) requires ?pgbouncer=true so Prisma
   // disables prepared statements and avoids "prepared statement already exists" (42P05).
   const looksLikePooler =
-    raw.includes("pooler.supabase.com") || raw.includes(":6543/");
+    raw.includes("pooler.supabase.com") ||
+    raw.includes(":6543/") ||
+    raw.includes(":51214/");
   if (looksLikePooler && !raw.includes("pgbouncer=true")) {
     const separator = raw.includes("?") ? "&" : "?";
     return `${raw}${separator}pgbouncer=true`;
