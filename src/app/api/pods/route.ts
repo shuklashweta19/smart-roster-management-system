@@ -2,15 +2,18 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validatePodLeadCandidate } from "@/lib/validators";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
 
 export async function GET() {
   try {
-    const pods = await prisma.pod.findMany({
-      orderBy: { name: "asc" },
-      include: {
-        lead: { select: { id: true, name: true, email: true } },
-        _count: { select: { employees: true, brands: true } },
-      },
+    const pods = await withServerCache("pods:all", 120_000, async () => {
+      return prisma.pod.findMany({
+        orderBy: { name: "asc" },
+        include: {
+          lead: { select: { id: true, name: true, email: true } },
+          _count: { select: { employees: true, brands: true } },
+        },
+      });
     });
     return NextResponse.json(pods);
   } catch (err) {
@@ -57,6 +60,7 @@ export async function POST(req: Request) {
       return created;
     });
 
+    invalidateServerCache(["pods", "employees"]);
     return NextResponse.json(pod, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create pod.");

@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
 
 export async function GET() {
   try {
-    const processes = await prisma.process.findMany({
-      orderBy: { code: "asc" },
-      include: {
-        _count: { select: { brandProcesses: true, employeeSkills: true } },
-      },
+    const processes = await withServerCache("processes:all", 180_000, async () => {
+      return prisma.process.findMany({
+        orderBy: { code: "asc" },
+        include: {
+          _count: { select: { brandProcesses: true, employeeSkills: true } },
+        },
+      });
     });
     return NextResponse.json(processes);
   } catch (err) {
@@ -34,6 +37,7 @@ export async function POST(req: Request) {
     const created = await prisma.process.create({
       data: { code, name, description, defaultWorkloadWeight },
     });
+    invalidateServerCache(["processes"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create process.");

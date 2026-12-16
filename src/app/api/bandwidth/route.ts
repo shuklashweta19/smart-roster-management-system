@@ -3,13 +3,15 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { computeEmployeeBandwidth } from "@/lib/workforce";
 import { formatDateISO } from "@/lib/validators";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
 import { AssignmentType } from "@prisma/client";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const dateParam = searchParams.get("date") ?? new Date().toISOString().slice(0, 10);
-    const dateObj = new Date(`${dateParam}T00:00:00.000Z`);
+    const payload = await withServerCache(`bandwidth:${dateParam}`, 60_000, async () => {
+      const dateObj = new Date(`${dateParam}T00:00:00.000Z`);
 
     const [employees, approvedLeaves] = await Promise.all([
       prisma.employee.findMany({
@@ -108,21 +110,24 @@ export async function GET(req: Request) {
       return a.name.localeCompare(b.name);
     });
 
-    return NextResponse.json({
-      date: formatDateISO(dateObj),
-      employees: results,
-      summary: {
-        freeToAssign: results.filter((r) => r.isFreeToAssign).length,
-        available: results.filter((r) => r.availabilityStatus === "AVAILABLE").length,
-        partiallyAvailable: results.filter(
-          (r) => r.availabilityStatus === "PARTIALLY_AVAILABLE"
-        ).length,
-        fullyOccupied: results.filter((r) => r.availabilityStatus === "FULLY_OCCUPIED")
-          .length,
-        onLeave: results.filter((r) => r.availabilityStatus === "ON_LEAVE").length,
-        inactive: results.filter((r) => r.availabilityStatus === "INACTIVE").length,
-      },
+      return {
+        date: formatDateISO(dateObj),
+        employees: results,
+        summary: {
+          freeToAssign: results.filter((r) => r.isFreeToAssign).length,
+          available: results.filter((r) => r.availabilityStatus === "AVAILABLE").length,
+          partiallyAvailable: results.filter(
+            (r) => r.availabilityStatus === "PARTIALLY_AVAILABLE"
+          ).length,
+          fullyOccupied: results.filter((r) => r.availabilityStatus === "FULLY_OCCUPIED")
+            .length,
+          onLeave: results.filter((r) => r.availabilityStatus === "ON_LEAVE").length,
+          inactive: results.filter((r) => r.availabilityStatus === "INACTIVE").length,
+        },
+      };
     });
+
+    return NextResponse.json(payload);
   } catch (err) {
     return handleApiError(err, "Failed to compute employee bandwidth.");
   }
@@ -254,6 +259,7 @@ export async function POST(req: Request) {
       return assignment;
     });
 
+    invalidateServerCache(["brands", "employees", "bandwidth", "history"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to allocate employee.");

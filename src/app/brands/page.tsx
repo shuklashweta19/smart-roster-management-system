@@ -15,11 +15,16 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { HandoverCard } from "@/components/HandoverCard";
 import { AddBrandWizard } from "@/components/AddBrandWizard";
 import { CollapsibleSection, SidePanel } from "@/components/SidePanel";
-import { HoverPreviewLink, MagneticWrap, TiltCard } from "@/components/MotionEffects";
+import { HoverPreviewLink, MagneticWrap } from "@/components/MotionEffects";
 import { useViewMode } from "@/components/ViewModeContext";
 import { PageHeaderConfig } from "@/components/PageHeaderContext";
 import { CALENDAR_TYPE_LABELS } from "@/lib/types";
 import { formatDateISO } from "@/lib/validators";
+import {
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
 import {
   BRAND_STATUS_HUMAN_LABELS,
   PRIORITY_HUMAN_LABELS,
@@ -131,11 +136,25 @@ function buildBrandSummaryLine(b: BrandItem): string {
 
 export default function BrandsPage() {
   const { viewMode, selectedEmployeeId, selectedMonth } = useViewMode();
-  const [brands, setBrands] = useState<BrandItem[]>([]);
-  const [pods, setPods] = useState<PodOption[]>([]);
-  const [processes, setProcesses] = useState<ProcessOption[]>([]);
-  const [bandwidthList, setBandwidthList] = useState<BandwidthPerson[]>([]);
-  const [loading, setLoading] = useState(true);
+  const brandCacheKey =
+    viewMode === "EMPLOYEE"
+      ? `brands:emp:${selectedEmployeeId}`
+      : "brands:manager";
+  const [brands, setBrands] = useState<BrandItem[]>(
+    () => getCached<BrandItem[]>(brandCacheKey) ?? []
+  );
+  const [pods, setPods] = useState<PodOption[]>(
+    () => getCached<PodOption[]>("pods:all") ?? []
+  );
+  const [processes, setProcesses] = useState<ProcessOption[]>(
+    () => getCached<ProcessOption[]>("processes:all") ?? []
+  );
+  const [bandwidthList, setBandwidthList] = useState<BandwidthPerson[]>(
+    () => getCached<{ employees?: BandwidthPerson[] }>("bandwidth:today")?.employees ?? []
+  );
+  const [loading, setLoading] = useState(
+    () => !(viewMode === "EMPLOYEE" && !selectedEmployeeId) && !getCached<BrandItem[]>(brandCacheKey)
+  );
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
@@ -163,59 +182,122 @@ export default function BrandsPage() {
   const [overrideReason, setOverrideReason] = useState("Campaign day");
   const [overrideBpId, setOverrideBpId] = useState<string>("");
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
+  const ensureBandwidthLoaded = useCallback(
+    async (forceRefresh = false) => {
+      if (viewMode !== "MANAGER") return;
+      try {
+        const bwJson = await fetchJsonCached<{ employees?: BandwidthPerson[] }>(
+          "/api/bandwidth",
+          {
+            key: "bandwidth:today",
+            staleAfterMs: 120_000,
+            forceRefresh,
+            onBackgroundUpdate: (updated) => {
+              if (updated?.employees) setBandwidthList(updated.employees);
+            },
+          }
+        );
+        setBandwidthList(bwJson.employees ?? []);
+      } catch {
+        // Ignore silent failure
+      }
+    },
+    [viewMode]
+  );
+
+  const loadAll = useCallback(
+    async (forceRefresh = false) => {
+      if (viewMode === "EMPLOYEE" && !selectedEmployeeId) {
+        setBrands([]);
+        setBandwidthList([]);
+        setLoading(false);
+        return;
+      }
+
       const brandParams = new URLSearchParams();
       if (viewMode === "EMPLOYEE") {
-        if (!selectedEmployeeId) {
-          setBrands([]);
-          return;
-        }
         brandParams.set("viewerRole", "Employee");
         brandParams.set("viewerEmployeeId", selectedEmployeeId);
       } else {
         brandParams.set("viewerRole", "Manager");
       }
+      const bKey =
+        viewMode === "EMPLOYEE"
+          ? `brands:emp:${selectedEmployeeId}`
+          : "brands:manager";
 
-      const [bRes, pRes, prRes, bwRes] = await Promise.all([
-        fetch(`/api/brands?${brandParams.toString()}`, { cache: "no-store" }),
-        fetch("/api/pods", { cache: "no-store" }),
-        fetch("/api/processes", { cache: "no-store" }),
-        viewMode === "MANAGER"
-          ? fetch("/api/bandwidth", { cache: "no-store" })
-          : Promise.resolve(null),
-      ]);
-      if (bRes.ok) {
-        const list: BrandItem[] = await bRes.json();
+      const cachedB = !forceRefresh ? getCached<BrandItem[]>(bKey) : undefined;
+      if (cachedB) {
+        setBrands(cachedB);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const [list, podList, procList] = await Promise.all([
+          fetchJsonCached<BrandItem[]>(`/api/brands?${brandParams.toString()}`, {
+            key: bKey,
+            staleAfterMs: 120_000,
+            forceRefresh,
+            onBackgroundUpdate: (updated) => {
+              setBrands(updated);
+              setSelectedBrand((prev) =>
+                prev ? updated.find((x) => x.id === prev.id) ?? null : null
+              );
+            },
+          }),
+          fetchJsonCached<PodOption[]>("/api/pods", {
+            key: "pods:all",
+            staleAfterMs: 180_000,
+            forceRefresh,
+            onBackgroundUpdate: setPods,
+          }),
+          fetchJsonCached<ProcessOption[]>("/api/processes", {
+            key: "processes:all",
+            staleAfterMs: 300_000,
+            forceRefresh,
+            onBackgroundUpdate: setProcesses,
+          }),
+        ]);
         setBrands(list);
         setSelectedBrand((prev) =>
           prev ? list.find((x) => x.id === prev.id) ?? null : null
         );
+        setPods(podList);
+        setProcesses(procList);
+        if (forceRefresh && viewMode === "MANAGER") {
+          await ensureBandwidthLoaded(true);
+        }
+      } finally {
+        setLoading(false);
       }
-      if (pRes.ok) setPods(await pRes.json());
-      if (prRes.ok) setProcesses(await prRes.json());
-      if (bwRes && bwRes.ok) {
-        const bwJson = await bwRes.json();
-        setBandwidthList(bwJson.employees ?? []);
-      } else if (viewMode === "EMPLOYEE") {
-        setBandwidthList([]);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [viewMode, selectedEmployeeId]);
+    },
+    [viewMode, selectedEmployeeId, ensureBandwidthLoaded]
+  );
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      await Promise.resolve();
-      if (active) await loadAll();
-    })();
+    void Promise.resolve().then(() => {
+      if (active) void loadAll(false);
+    });
     return () => {
       active = false;
     };
   }, [loadAll]);
+
+  // Lazy-load bandwidth only when the manager opens a Brand detail drawer or wizard
+  useEffect(() => {
+    if (viewMode === "MANAGER" && (selectedBrand || wizardOpen)) {
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (active) void ensureBandwidthLoaded(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+  }, [viewMode, selectedBrand, wizardOpen, ensureBandwidthLoaded]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -276,7 +358,8 @@ export default function BrandsPage() {
     });
     if (res.ok) {
       setMessage({ type: "ok", text: "Brand updated." });
-      await loadAll();
+      invalidateCacheDomains(["brands", "overview", "roster", "insights"]);
+      await loadAll(true);
     }
   };
 
@@ -293,7 +376,8 @@ export default function BrandsPage() {
     if (!res.ok) {
       setMessage({ type: "err", text: json.error ?? "Could not update process rule." });
     } else {
-      await loadAll();
+      invalidateCacheDomains(["brands", "roster", "overview", "insights"]);
+      await loadAll(true);
     }
   };
 
@@ -335,7 +419,16 @@ export default function BrandsPage() {
         body: JSON.stringify({ monthKey: selectedMonth }),
       }).catch(() => {});
       setMessage({ type: "ok", text: "Person assigned and capacity checked." });
-      await loadAll();
+      invalidateCacheDomains([
+        "brands",
+        "bandwidth",
+        "employees",
+        "roster",
+        "overview",
+        "insights",
+        "suggestions",
+      ]);
+      await loadAll(true);
     }
   };
 
@@ -349,7 +442,16 @@ export default function BrandsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ monthKey: selectedMonth }),
       }).catch(() => {});
-      await loadAll();
+      invalidateCacheDomains([
+        "brands",
+        "bandwidth",
+        "employees",
+        "roster",
+        "overview",
+        "insights",
+        "suggestions",
+      ]);
+      await loadAll(true);
     }
   };
 
@@ -366,7 +468,8 @@ export default function BrandsPage() {
     });
     if (res.ok) {
       setOverrideBpId("");
-      await loadAll();
+      invalidateCacheDomains(["brands", "roster", "overview", "insights"]);
+      await loadAll(true);
     }
   };
 
@@ -376,7 +479,8 @@ export default function BrandsPage() {
     if (res.ok) {
       setSelectedBrand(null);
       setMessage({ type: "ok", text: `Removed ${b.name}.` });
-      await loadAll();
+      invalidateCacheDomains(["brands", "bandwidth", "employees", "roster", "overview", "insights"]);
+      await loadAll(true);
     }
   };
 
@@ -614,7 +718,7 @@ export default function BrandsPage() {
               .toUpperCase();
 
             return (
-              <TiltCard key={brand.id} className="h-full">
+              <div key={brand.id} className="h-full">
                 <button
                   type="button"
                   onClick={() => setSelectedBrand(brand)}
@@ -730,7 +834,7 @@ export default function BrandsPage() {
                   </div>
                 </div>
                 </button>
-              </TiltCard>
+              </div>
             );
           })}
         </section>
@@ -1145,7 +1249,10 @@ export default function BrandsPage() {
                     .map((bp) => bp.process.code)
                     .join(", ")}
                   canEdit={viewMode === "MANAGER"}
-                  onUpdated={() => void loadAll()}
+                  onUpdated={() => {
+                    invalidateCacheDomains(["brands", "roster", "suggestions"]);
+                    void loadAll(true);
+                  }}
                 />
               </CollapsibleSection>
             </SidePanel>
@@ -1157,7 +1264,17 @@ export default function BrandsPage() {
         pods={pods}
         processes={processes}
         onClose={() => setWizardOpen(false)}
-        onCreated={() => void loadAll()}
+        onCreated={() => {
+          invalidateCacheDomains([
+            "brands",
+            "bandwidth",
+            "employees",
+            "roster",
+            "overview",
+            "insights",
+          ]);
+          void loadAll(true);
+        }}
       />
     </div>
   );

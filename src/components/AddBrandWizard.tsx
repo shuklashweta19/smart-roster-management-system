@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { X, ArrowRight, ArrowLeft, CheckCircle2, Globe } from "lucide-react";
 import { CALENDAR_TYPE_LABELS } from "@/lib/types";
+import { fetchJsonCached, invalidateCacheDomains } from "@/lib/clientCache";
 import type { BrandPriority } from "@prisma/client";
 
 interface PodOption {
@@ -91,8 +92,10 @@ export function AddBrandWizard({
       setSelectedProcesses(initial);
     }, 0);
 
-    fetch("/api/bandwidth")
-      .then((r) => (r.ok ? r.json() : { employees: [] }))
+    fetchJsonCached<{ employees?: BandwidthEmployee[] }>("/api/bandwidth", {
+      key: "bandwidth:today",
+      staleAfterMs: 30_000,
+    })
       .then((d) => {
         if (active) setBwEmployees(d.employees ?? []);
       })
@@ -155,6 +158,14 @@ export function AddBrandWizard({
         setDescription("");
         setContactName("");
         setContactChannel("");
+        invalidateCacheDomains([
+          "brands",
+          "bandwidth",
+          "employees",
+          "roster",
+          "overview",
+          "insights",
+        ]);
         onCreated();
         onClose();
       }

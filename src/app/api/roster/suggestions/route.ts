@@ -25,17 +25,48 @@ export async function GET(req: Request) {
     const year = Number(yStr);
     const month = Number(mStr);
 
+    const dates = getMonthDates(year, month);
     const [input, roster, bpMeta] = await Promise.all([
       loadSchedulerInput(year, month),
       prisma.rosterMonth.findUnique({
         where: { monthKey },
-        include: { dayStatuses: true, brandAssignments: true },
+        select: {
+          dayStatuses: {
+            select: {
+              employeeId: true,
+              date: true,
+              statusCode: true,
+            },
+          },
+          brandAssignments: {
+            select: {
+              brandProcessId: true,
+              employeeId: true,
+              date: true,
+              isReplacement: true,
+              isManualOverride: true,
+            },
+          },
+        },
       }),
       prisma.brandProcess.findUnique({
         where: { id: brandProcessId },
-        include: {
-          brand: true,
-          process: true,
+        select: {
+          id: true,
+          brandId: true,
+          processId: true,
+          brand: {
+            select: {
+              id: true,
+              name: true,
+              contactName: true,
+              contactChannel: true,
+              handoverTasks: true,
+              pendingItems: true,
+              notes: true,
+            },
+          },
+          process: { select: { code: true, name: true } },
         },
       }),
     ]);
@@ -51,15 +82,15 @@ export async function GET(req: Request) {
     const candidates = rankReplacementCandidates({
       brandProcess: bpInput,
       dateStr,
-      dates: getMonthDates(year, month),
+      dates,
       employees: input.employees,
       brandProcesses: input.brandProcesses,
       dayStatuses: roster.dayStatuses.map((s) => ({
         employeeId: s.employeeId,
         date: formatDateISO(s.date),
         statusCode: s.statusCode,
-        isManualOverride: s.isManualOverride,
-        notes: s.notes,
+        isManualOverride: false,
+        notes: null,
       })),
       brandAssignments: roster.brandAssignments.map((a) => ({
         brandProcessId: a.brandProcessId,
@@ -76,6 +107,8 @@ export async function GET(req: Request) {
       brandProcess: {
         id: bpMeta.id,
         brandId: bpMeta.brandId,
+        processId: bpMeta.processId,
+        assignedEmployeeIds: bpInput.assignments.map((a) => a.employeeId),
         brandName: bpMeta.brand.name,
         processCode: bpMeta.process.code,
         processName: bpMeta.process.name,

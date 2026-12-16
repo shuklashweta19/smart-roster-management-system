@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { CalendarType } from "@prisma/client";
 
 export async function POST(req: Request) {
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
       data: { brandId, processId, calendarType, minStaff, workloadWeight },
       include: { process: true, assignments: true, overrides: true },
     });
+    invalidateServerCache(["brands", "overview", "roster"]);
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to add process to brand.");

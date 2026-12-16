@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { resetAndSeedDemoData } from "@/lib/demoSeed";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,6 +21,7 @@ export async function POST(req: Request) {
     }
 
     const summary = await resetAndSeedDemoData();
+    invalidateServerCache(["all"]);
     return NextResponse.json({ ok: true, summary });
   } catch (error) {
     return handleApiError(error, "Could not reset demo data.");

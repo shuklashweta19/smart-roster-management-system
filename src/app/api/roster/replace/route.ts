@@ -5,6 +5,7 @@ import { formatDateISO } from "@/lib/validators";
 import { getMonthDates, groupDatesIntoWeeks } from "@/lib/scheduler/calendar";
 import { loadSchedulerInput, validateAndPersistRoster } from "@/lib/scheduler/service";
 import { rankReplacementCandidates } from "@/lib/scheduler/insights";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function POST(req: Request) {
   try {
@@ -224,6 +225,7 @@ export async function POST(req: Request) {
     });
 
     const validation = await validateAndPersistRoster(monthKey);
+    invalidateServerCache(["roster", "overview", "insights", "history"]);
 
     return NextResponse.json({
       applied: true,

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateAndPersistRoster } from "@/lib/scheduler/service";
 import { classifyRosterConflicts } from "@/lib/workforce";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { DayStatusCode, LeaveStatus, RosterStatus } from "@prisma/client";
 
 interface SnapshotCell {
@@ -243,6 +244,7 @@ export async function POST(
     });
 
     const validation = await validateAndPersistRoster(roster.monthKey);
+    invalidateServerCache(["all"]);
     const allConflicts = validation?.conflicts ?? [];
     const classified = classifyRosterConflicts(allConflicts);
     const bpIds = Array.from(

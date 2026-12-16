@@ -1,6 +1,17 @@
 import { PrismaClient } from "@prisma/client";
 
-function getPooledDatabaseUrl(): string | undefined {
+function getPrismaDatabaseUrl(): string | undefined {
+  // In local single-process development, prefer DIRECT_URL when available to avoid
+  // PgBouncer's per-query BEGIN / DEALLOCATE ALL / COMMIT WAN overhead (~850ms/call).
+  // Production ALWAYS uses the pooled DATABASE_URL (never DIRECT_URL).
+  if (
+    process.env.NODE_ENV === "development" &&
+    process.env.USE_POOLED_IN_DEV !== "true" &&
+    process.env.DIRECT_URL
+  ) {
+    return process.env.DIRECT_URL;
+  }
+
   const raw = process.env.DATABASE_URL;
   if (!raw) return undefined;
 
@@ -23,12 +34,12 @@ const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
 };
 
-const pooledUrl = getPooledDatabaseUrl();
+const resolvedUrl = getPrismaDatabaseUrl();
 
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    ...(pooledUrl ? { datasources: { db: { url: pooledUrl } } } : {}),
+    ...(resolvedUrl ? { datasources: { db: { url: resolvedUrl } } } : {}),
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 

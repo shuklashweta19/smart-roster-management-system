@@ -26,10 +26,17 @@ import { MagneticWrap } from "@/components/MotionEffects";
 import { FloatingPopover } from "@/components/FloatingPopover";
 import { formatHumanText } from "@/lib/humanText";
 import {
-  RosterKeyPopover,
-  RosterStatusPill,
-  ROSTER_STATUS_META,
-} from "@/components/RosterStatusPill";
+  fetchJsonCached,
+  getCached,
+  invalidateCacheDomains,
+} from "@/lib/clientCache";
+import { buildDateMetaMap, pushToMultiMap } from "@/lib/rosterLookups";
+import {
+  RosterBpRow,
+  RosterEmployeeRow,
+  type BpInspectPayload,
+} from "@/components/RosterGridRows";
+import { RosterKeyPopover } from "@/components/RosterStatusPill";
 import {
   DayStatusCode,
   ModalBrandProcess,
@@ -37,8 +44,6 @@ import {
   ModalEmployee,
   RosterCellModal,
 } from "@/components/RosterCellModal";
-import { resolveBrandProcessDayRequirement } from "@/lib/scheduler/calendar";
-import { DAY_NAMES } from "@/lib/types";
 import type { SchedulerBrandProcess, SchedulerHoliday } from "@/lib/scheduler/types";
 import {
   classifyRosterConflicts,
@@ -141,8 +146,19 @@ export default function RosterPage() {
     return "ALL";
   });
 
-  const [data, setData] = useState<ApiRosterResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const scopedEmployeeParam =
+    viewMode === "EMPLOYEE" && selectedEmployeeId ? selectedEmployeeId : null;
+
+  const rosterCacheKey = scopedEmployeeParam
+    ? `roster:${monthKey}:emp:${scopedEmployeeParam}`
+    : `roster:${monthKey}:full`;
+
+  const [data, setData] = useState<ApiRosterResponse | null>(() =>
+    getCached<ApiRosterResponse>(rosterCacheKey) ?? null
+  );
+  const [loading, setLoading] = useState(
+    () => !getCached<ApiRosterResponse>(rosterCacheKey)
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflictsOnly, setConflictsOnly] = useState(false);
@@ -168,14 +184,7 @@ export default function RosterPage() {
   } | null>(null);
 
   // Inspector state for Brand/Process coverage cell
-  const [inspectBpCell, setInspectBpCell] = useState<{
-    brandName: string;
-    processCode: string;
-    bpId: string;
-    dateStr: string;
-    requiredStaff: number;
-    reason: string;
-  } | null>(null);
+  const [inspectBpCell, setInspectBpCell] = useState<BpInspectPayload | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -189,39 +198,52 @@ export default function RosterPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const loadRoster = useCallback(async (targetMonth: string) => {
-    setError(null);
-    try {
-      const res = await fetch(
-        `/api/roster?month=${encodeURIComponent(targetMonth)}&full=1`
-      );
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Failed to load roster.");
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load roster.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadRoster = useCallback(
+    async (targetMonth: string, forceRefresh = false) => {
+      setError(null);
+      const empId =
+        viewMode === "EMPLOYEE" && selectedEmployeeId ? selectedEmployeeId : null;
+      const key = empId
+        ? `roster:${targetMonth}:emp:${empId}`
+        : `roster:${targetMonth}:full`;
+      const url = empId
+        ? `/api/roster?month=${encodeURIComponent(targetMonth)}&full=1&employeeId=${encodeURIComponent(empId)}`
+        : `/api/roster?month=${encodeURIComponent(targetMonth)}&full=1`;
+
+      const cached = !forceRefresh ? getCached<ApiRosterResponse>(key) : undefined;
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      try {
+        const fresh = await fetchJsonCached<ApiRosterResponse>(url, {
+          key,
+          staleAfterMs: 120_000,
+          forceRefresh,
+          onBackgroundUpdate: (updated) => setData(updated),
+        });
+        setData(fresh);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load roster.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [viewMode, selectedEmployeeId]
+  );
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/roster?month=${encodeURIComponent(monthKey)}&full=1`)
-      .then((r) => r.json())
-      .then((json) => {
-        if (active) setData(json);
-      })
-      .catch(() => {
-        if (active) setError("Could not load roster data.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    void Promise.resolve().then(() => {
+      if (active) void loadRoster(monthKey, false);
+    });
     return () => {
       active = false;
     };
-  }, [monthKey]);
+  }, [monthKey, loadRoster]);
 
   const effectiveViewTab: RosterViewTab =
     viewMode === "EMPLOYEE" ? "employee" : viewTab;
@@ -275,7 +297,14 @@ export default function RosterPage() {
       } else {
         setSuccessNotice("Schedule ready. Every day and brand has backup cover.");
       }
-      await loadRoster(monthKey);
+      invalidateCacheDomains([
+        "roster",
+        "overview",
+        "insights",
+        "history",
+        "leaveCalendar",
+      ]);
+      await loadRoster(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Generation failed.");
     } finally {
@@ -294,7 +323,8 @@ export default function RosterPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Re-validation failed.");
-      await loadRoster(monthKey);
+      invalidateCacheDomains(["roster", "overview", "insights", "history"]);
+      await loadRoster(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Re-validation failed.");
     } finally {
@@ -318,7 +348,8 @@ export default function RosterPage() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error ?? "Failed to change roster status.");
-      await loadRoster(monthKey);
+      invalidateCacheDomains(["roster", "overview", "history"]);
+      await loadRoster(monthKey, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Status change failed.");
     } finally {
@@ -341,8 +372,7 @@ export default function RosterPage() {
   const assignmentsByEmpDate = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const a of data?.brandAssignments ?? []) {
-      const k = `${a.employeeId}::${a.date}`;
-      map.set(k, [...(map.get(k) ?? []), a.brandProcessId]);
+      pushToMultiMap(map, `${a.employeeId}::${a.date}`, a.brandProcessId);
     }
     return map;
   }, [data?.brandAssignments]);
@@ -350,11 +380,10 @@ export default function RosterPage() {
   const assignmentsByBpDate = useMemo(() => {
     const map = new Map<string, Array<{ employeeId: string; isReplacement: boolean }>>();
     for (const a of data?.brandAssignments ?? []) {
-      const k = `${a.brandProcessId}::${a.date}`;
-      map.set(k, [
-        ...(map.get(k) ?? []),
-        { employeeId: a.employeeId, isReplacement: a.isReplacement },
-      ]);
+      pushToMultiMap(map, `${a.brandProcessId}::${a.date}`, {
+        employeeId: a.employeeId,
+        isReplacement: a.isReplacement,
+      });
     }
     return map;
   }, [data?.brandAssignments]);
@@ -380,6 +409,10 @@ export default function RosterPage() {
     }
     return list;
   }, [data?.brands]);
+
+  const brandProcessById = useMemo(() => {
+    return new Map(allBrandProcesses.map((bp) => [bp.id, bp]));
+  }, [allBrandProcesses]);
 
   const schedulerBrandProcesses: SchedulerBrandProcess[] = useMemo(() => {
     const list: SchedulerBrandProcess[] = [];
@@ -409,8 +442,7 @@ export default function RosterPage() {
     const map = new Map<string, ModalConflict[]>();
     for (const c of data?.roster?.conflicts ?? []) {
       if (c.employeeId) {
-        const k = `${c.employeeId}::${c.date.slice(0, 10)}`;
-        map.set(k, [...(map.get(k) ?? []), c]);
+        pushToMultiMap(map, `${c.employeeId}::${c.date.slice(0, 10)}`, c);
       }
     }
     return map;
@@ -420,8 +452,7 @@ export default function RosterPage() {
     const map = new Map<string, ModalConflict[]>();
     for (const c of data?.roster?.conflicts ?? []) {
       if (c.brandProcessId) {
-        const k = `${c.brandProcessId}::${c.date.slice(0, 10)}`;
-        map.set(k, [...(map.get(k) ?? []), c]);
+        pushToMultiMap(map, `${c.brandProcessId}::${c.date.slice(0, 10)}`, c);
       }
     }
     return map;
@@ -566,6 +597,22 @@ export default function RosterPage() {
     [classifiedConflicts]
   );
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  const dateMetaMap = useMemo(
+    () => buildDateMetaMap(data?.dates ?? [], holidayMap, todayIso),
+    [data?.dates, holidayMap, todayIso]
+  );
+
+  const handleEditCell = useCallback(
+    (employee: ModalEmployee, dateStr: string) => {
+      setEditingCell({ employee, dateStr });
+    },
+    []
+  );
+
+  const handleInspectBpCell = useCallback((payload: BpInspectPayload) => {
+    setInspectBpCell(payload);
+  }, []);
 
   const focusedEmployee =
     effectiveViewTab === "employee"
@@ -1053,10 +1100,10 @@ export default function RosterPage() {
                             Employee (Pod · Limit)
                           </th>
                           {visibleDates.map((d) => {
-                            const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                            const hol = holidayMap.get(d);
-                            const isWeekend = dowIdx === 0 || dowIdx === 6;
-                            const isToday = d === todayIso;
+                            const meta = dateMetaMap.get(d);
+                            const hol = meta?.holiday;
+                            const isWeekend = meta?.isWeekend ?? false;
+                            const isToday = meta?.isToday ?? false;
                             return (
                               <th
                                 key={d}
@@ -1074,7 +1121,7 @@ export default function RosterPage() {
                               >
                                 <div>{d.slice(8)}</div>
                                 <div className="text-xs font-normal opacity-80">
-                                  {isToday ? "Today" : DAY_NAMES[dowIdx]}
+                                  {isToday ? "Today" : meta?.dayName}
                                 </div>
                               </th>
                             );
@@ -1092,107 +1139,28 @@ export default function RosterPage() {
                             </td>
                           </tr>
                         ) : (
-                          filteredEmployees.map((emp) => (
-                            <tr key={emp.id} className="hover:bg-[var(--accent-soft)]/35">
-                              <th
-                                scope="row"
-                                className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
-                              >
-                                <div className="font-semibold leading-snug">
-                                  {emp.name}
-                                </div>
-                                <div className="text-xs font-normal text-[var(--text-muted)]">
-                                  {emp.pod?.name ?? "No Pod"} · {emp.dailyWorkloadLimit} units max
-                                </div>
-                              </th>
-                              {visibleDates.map((d) => {
-                                const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                                const isWeekend = dowIdx === 0 || dowIdx === 6;
-                                const isToday = d === todayIso;
-                                const st = dayStatusMap.get(`${emp.id}::${d}`);
-                                const code = st?.statusCode ?? "W";
-                                const bpIds =
-                                  assignmentsByEmpDate.get(`${emp.id}::${d}`) ?? [];
-                                const cellConflicts =
-                                  conflictsByEmpDate.get(`${emp.id}::${d}`) ?? [];
-                                const hasGap = cellConflicts.some(
-                                  (c) =>
-                                    c.conflictType === "NO_ONE_AVAILABLE" ||
-                                    c.conflictType === "UNDERSTAFFED"
-                                );
-                                const hasRuleIssue =
-                                  !hasGap &&
-                                  cellConflicts.some(
-                                    (c) =>
-                                      c.conflictType === "WEEKLY_OFF_VIOLATION" ||
-                                      c.conflictType === "EXCESS_WORKLOAD" ||
-                                      c.conflictType === "LEAVE_CLASH"
-                                  );
-                                const dayWorkloadUnits =
-                                  code === "W"
-                                    ? bpIds.reduce((sum, id) => {
-                                        const bp = allBrandProcesses.find((x) => x.id === id);
-                                        return sum + (bp?.workloadWeight ?? 1);
-                                      }, 0)
-                                    : 0;
-                                const bpNames = bpIds
-                                  .map((id) => {
-                                    const found = allBrandProcesses.find((x) => x.id === id);
-                                    return found
-                                      ? `${found.processName} at ${found.brandName}`
-                                      : "";
-                                  })
-                                  .filter(Boolean)
-                                  .join(", ");
-                                const workloadText =
-                                  code === "W"
-                                    ? ` · Workload: ${dayWorkloadUnits} of ${emp.dailyWorkloadLimit} units`
-                                    : "";
-                                const plainTooltip = hasGap
-                                  ? `Gap: ${cellConflicts[0]?.explanation ?? "Nobody covers a process on this day"}${workloadText}`
-                                  : hasRuleIssue
-                                    ? `Rule issue: ${cellConflicts[0]?.explanation ?? "Rule warning on this day"}${workloadText}`
-                                    : code === "W"
-                                      ? `${ROSTER_STATUS_META.W.label}${
-                                          bpNames ? ` — ${bpNames}` : " (standby)"
-                                        }${workloadText}`
-                                      : `${ROSTER_STATUS_META[code].label} — ${ROSTER_STATUS_META[code].description}`;
-
-                                return (
-                                  <td
-                                    key={d}
-                                    className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
-                                      lastUpdatedCellKey === `${emp.id}::${d}`
-                                        ? "cell-flash"
-                                        : isToday
-                                          ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]"
-                                          : isWeekend
-                                            ? "bg-[#e4ecf6]"
-                                            : "bg-[var(--bg-card-solid)]"
-                                    }`}
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setEditingCell({ employee: emp, dateStr: d })
-                                      }
-                                      title={`${emp.name} on ${d}: ${plainTooltip}`}
-                                      className="inline-flex items-center justify-center rounded-xl"
-                                    >
-                                      <RosterStatusPill
-                                        code={code}
-                                        variant="grid"
-                                        hasGap={hasGap}
-                                        hasRuleIssue={hasRuleIssue}
-                                        hasManualEdit={Boolean(st?.isManualOverride)}
-                                        tooltip={plainTooltip}
-                                      />
-                                    </button>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))
+                          filteredEmployees.map((emp) => {
+                            const rowFlashPrefix = `${emp.id}::`;
+                            const flashingDate =
+                              lastUpdatedCellKey &&
+                              lastUpdatedCellKey.startsWith(rowFlashPrefix)
+                                ? lastUpdatedCellKey.slice(rowFlashPrefix.length)
+                                : null;
+                            return (
+                              <RosterEmployeeRow
+                                key={emp.id}
+                                emp={emp}
+                                visibleDates={visibleDates}
+                                dateMetaMap={dateMetaMap}
+                                dayStatusMap={dayStatusMap}
+                                assignmentsByEmpDate={assignmentsByEmpDate}
+                                conflictsByEmpDate={conflictsByEmpDate}
+                                brandProcessById={brandProcessById}
+                                flashingDate={flashingDate}
+                                onEditCell={handleEditCell}
+                              />
+                            );
+                          })
                         )}
                       </tbody>
                     </table>
@@ -1215,10 +1183,10 @@ export default function RosterPage() {
                             Brand · Process
                           </th>
                           {visibleDates.map((d) => {
-                            const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                            const hol = holidayMap.get(d);
-                            const isWeekend = dowIdx === 0 || dowIdx === 6;
-                            const isToday = d === todayIso;
+                            const meta = dateMetaMap.get(d);
+                            const hol = meta?.holiday;
+                            const isWeekend = meta?.isWeekend ?? false;
+                            const isToday = meta?.isToday ?? false;
                             return (
                               <th
                                 key={d}
@@ -1236,7 +1204,7 @@ export default function RosterPage() {
                               >
                                 <div>{d.slice(8)}</div>
                                 <div className="text-xs font-normal opacity-80">
-                                  {isToday ? "Today" : DAY_NAMES[dowIdx]}
+                                  {isToday ? "Today" : meta?.dayName}
                                 </div>
                               </th>
                             );
@@ -1244,103 +1212,18 @@ export default function RosterPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--border-subtle)]">
-                        {filteredBrandProcesses.map((bp) => {
-                          const hasBackup = bp.assignments.some(
-                            (a) => a.assignmentType === "BACKUP"
-                          );
-                          return (
-                            <tr key={bp.id} className="hover:bg-[var(--accent-soft)]/35">
-                              <th
-                                scope="row"
-                                className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-card-solid)] px-3 py-2 text-left font-medium text-[var(--text-main)]"
-                              >
-                                <div className="font-semibold">{bp.brandName}</div>
-                                <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
-                                  <span className="font-mono font-bold text-[var(--status-covered)]">
-                                    {bp.processCode}
-                                  </span>
-                                  <span>· Min {bp.minStaff}</span>
-                                  {!hasBackup && (
-                                    <span className="text-[var(--status-risk-text)] font-medium">
-                                      · No backup
-                                    </span>
-                                  )}
-                                </div>
-                              </th>
-                              {visibleDates.map((d) => {
-                                const dowIdx = new Date(`${d}T00:00:00.000Z`).getUTCDay();
-                                const isWeekend = dowIdx === 0 || dowIdx === 6;
-                                const isToday = d === todayIso;
-                                const req = resolveBrandProcessDayRequirement(
-                                  bp,
-                                  d,
-                                  holidayMap
-                                );
-                                const assigned =
-                                  assignmentsByBpDate.get(`${bp.id}::${d}`) ?? [];
-                                const bpConflicts =
-                                  conflictsByBpDate.get(`${bp.id}::${d}`) ?? [];
-
-                                if (!req.isOpen) {
-                                  return (
-                                    <td
-                                      key={d}
-                                      className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
-                                        isToday ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]" : "bg-[#e4ecf6]"
-                                      }`}
-                                      title={req.reason}
-                                    >
-                                      <span className="inline-flex w-full items-center justify-center rounded-xl border border-[var(--priority-low-border)] bg-[var(--priority-low-bg)] px-2 py-1 text-xs font-medium text-[var(--priority-low-text)]">
-                                        Off
-                                      </span>
-                                    </td>
-                                  );
-                                }
-
-                                const isGap = assigned.length < req.requiredStaff;
-                                const cellStyle = isGap
-                                  ? "bg-[var(--status-gap-bg)] text-[var(--status-gap-text)] border-[var(--status-gap-border)]"
-                                  : !hasBackup
-                                    ? "bg-[var(--status-risk-bg)] text-[var(--status-risk-text)] border-[var(--status-risk-border)]"
-                                    : "bg-[var(--status-covered-bg)] text-[var(--status-covered-text)] border-[var(--status-covered-border)]";
-
-                                return (
-                                  <td
-                                    key={d}
-                                    className={`border-b border-r border-[var(--border-subtle)] p-1.5 text-center align-middle ${
-                                      isToday
-                                        ? "bg-[var(--accent-primary)]/25 border-x-2 border-x-[var(--accent-primary)]"
-                                        : isWeekend
-                                          ? "bg-[#e4ecf6]"
-                                          : "bg-[var(--bg-card-solid)]"
-                                    }`}
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setInspectBpCell({
-                                          brandName: bp.brandName,
-                                          processCode: bp.processCode,
-                                          bpId: bp.id,
-                                          dateStr: d,
-                                          requiredStaff: req.requiredStaff,
-                                          reason: req.reason,
-                                        })
-                                      }
-                                      title={
-                                        bpConflicts[0]?.explanation ??
-                                        `${assigned.length}/${req.requiredStaff} covered`
-                                      }
-                                      className={`w-full rounded-xl border px-2 py-1 text-xs font-semibold ${cellStyle}`}
-                                    >
-                                      {assigned.length}/{req.requiredStaff}
-                                    </button>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          );
-                        })}
+                        {filteredBrandProcesses.map((bp) => (
+                          <RosterBpRow
+                            key={bp.id}
+                            bp={bp}
+                            visibleDates={visibleDates}
+                            dateMetaMap={dateMetaMap}
+                            holidayMap={holidayMap}
+                            assignmentsByBpDate={assignmentsByBpDate}
+                            conflictsByBpDate={conflictsByBpDate}
+                            onInspectBpCell={handleInspectBpCell}
+                          />
+                        ))}
                       </tbody>
                     </table>
                   </div>
@@ -1473,7 +1356,14 @@ export default function RosterPage() {
             if (editingCell) {
               setLastUpdatedCellKey(`${editingCell.employee.id}::${editingCell.dateStr}`);
             }
-            await loadRoster(monthKey);
+            invalidateCacheDomains([
+              "roster",
+              "overview",
+              "insights",
+              "history",
+              "leaveCalendar",
+            ]);
+            await loadRoster(monthKey, true);
           }}
         />
       )}

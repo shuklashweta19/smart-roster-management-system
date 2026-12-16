@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { autoRepairAllDraftRosters } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 import { CalendarType } from "@prisma/client";
 
 export async function PATCH(
@@ -40,6 +41,7 @@ export async function PATCH(
       "Brand-process calendar or minimum staff rule updated"
     );
 
+    invalidateServerCache(["brands", "roster", "overview", "history"]);
     return NextResponse.json({ ...updated, repairInfo });
   } catch (err) {
     return handleApiError(err, "Failed to update brand-process configuration.");
@@ -53,6 +55,7 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     await prisma.brandProcess.delete({ where: { id } });
+    invalidateServerCache(["brands", "roster", "overview"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to remove process from brand.");

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { generateAndPersistRoster } from "@/lib/scheduler/service";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export const maxDuration = 60;
 
@@ -23,6 +24,7 @@ export async function POST(req: Request) {
     }
 
     const { rosterMonth, plan } = await generateAndPersistRoster(year, month);
+    invalidateServerCache(["roster", "overview", "insights", "history", "compOffs"]);
 
     return NextResponse.json({
       monthKey: plan.monthKey,

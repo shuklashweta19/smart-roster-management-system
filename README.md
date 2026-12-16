@@ -1,6 +1,16 @@
-# Smart Roster Management System
+# Smart Roster Management System (RosterOps)
 
 A beginner-friendly, deterministic monthly roster planning and conflict-detection web application for D2C operations teams managing multiple brands, processes, pods, leaves, and comp-offs.
+
+---
+
+## Submission & Project Links
+
+- **Live Application**: https://smart-roster-management-system-428pme908-shuklashweta19.vercel.app/roster
+- **GitHub Repository**: https://github.com/shuklashweta19/smart-roster-management-system
+- **LinkedIn**: https://www.linkedin.com/in/shweta-shukla-875877368/
+- **Demo Video**: https://drive.google.com/file/d/1hRiz_RtGFflp-Dpe6vdj3mF2JtG0XrLN/view
+- **Approach Note**: See [`APPROACH_NOTE.md`](./APPROACH_NOTE.md) for a concise summary of architecture, scheduling decisions, and trade-offs.
 
 ---
 
@@ -44,29 +54,32 @@ Roughly 80% of brands are operated by a single employee covering all processes, 
   - **Targeted Repair**: Approving/cancelling leaves or changing availability/holidays/brand rules automatically repairs only affected dates on `DRAFT` rosters while preserving unaffected dates and `isManualOverride` edits.
   - **Change History with Transactional Undo (`/history`)**: Month filter, grouped older schedule builds, and transactional Undo reverting edits, replacements, sick days, and publish/reopen actions with immediate re-validation.
 - **Navigation, View Switcher, Demo Reset & Help Guide (`/help`)**:
-  - Clean 8-item manager sidebar menu (**Dashboard**, **Roster**, **Needs attention**, **Leave and time off**, **Team**, **Brands**, **History**, **Help**), plus contextual `?` help links in the header.
-  - Header **View as** user menu toggles between **Manager View** and **Employee View** (**My Schedule** `/roster`, **Leave and time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, with zero manager-only controls), and includes a Manager-only **Reset demo data** action with confirmation.
+  - Clean 8-item manager sidebar menu (**Dashboard**, **Roster**, **Needs attention**, **Leave and time off**, **Team**, **Brands**, **History**, **Help**), plus contextual `?` help links in the header and global search (`Cmd/Ctrl + K`).
+  - Header **View as** user menu switches in the UI between **Manager View** and **Employee View** (**My Schedule** `/roster`, **Leave and time off** `/leave`, **My Brands** `/brands`, and **Help** `/help`, hiding manager-only controls), and includes a Manager-only **Reset demo data** action with confirmation (`ALLOW_DEMO_RESET="true"`). *(Note: This view switcher is for demonstration and workflow separation; the app does not include real authentication or server-side session enforcement.)*
 
 ---
 
 ## 2. Technology Stack & Architecture
 
-- **Framework**: Next.js 16 (App Router, TypeScript)
+- **Framework**: Next.js 16, React 19, TypeScript
 - **Styling**: Tailwind CSS v4 (`@tailwindcss/postcss`), `Plus Jakarta Sans` + `Inter` fonts (`next/font/google`), `lucide-react` icons
 - **Database & ORM**: PostgreSQL (Supabase) + Prisma ORM v6
+- **Caching & Query Performance**: Client-side SWR cache + hover prefetch (`clientCache.ts`), server-side bounded read cache + write invalidation (`serverCache.ts`), and consolidated single-query PostgreSQL reads
 - **Testing**: Vitest
-- **Deployment**: Vercel (serverless Next.js) + Supabase (PostgreSQL + PgBouncer pooling)
+- **Deployment**: Vercel (serverless Next.js, region `dub1` in `vercel.json`) + Supabase (PostgreSQL + PgBouncer pooling)
 
 ### Folder Structure
 ```text
+APPROACH_NOTE.md           # Concise design & architecture approach note
 prisma/
   schema.prisma            # 16-table relational database schema
   migrations/              # SQL migration history
+  cli-utils.ts             # Shared CLI direct-DB & confirmation helpers
   seed.ts                  # Idempotent fictional dataset (4 pods, 32 employees, 20 brands)
   reset.ts                 # Clean demo reset & re-seed CLI runner (`npm run demo:reset`)
 src/
   app/
-    api/                   # Next.js Route Handlers (CRUD, roster, scheduler, bandwidth, history)
+    api/                   # Next.js Route Handlers (CRUD, roster, scheduler, bandwidth, history, search)
     brands/                # Brands, priorities, manual status, calendars, backups & handover notes UI
     conflicts/             # Needs attention & ranked cover UI
     help/                  # Searchable user guide & glossary UI
@@ -74,11 +87,15 @@ src/
     leave/                 # Leaves, what-if simulator, calendar, comp-offs & holidays UI
     roster/                # Monthly roster grid (5 views, day tiles & cell editor) / Employee My Schedule
     team/                  # Employees, bandwidth, fairness, pods, pod leads & skills UI
-    page.tsx               # Manager operations dashboard (Employees redirect to /roster)
-  components/              # AppShell, FloatingPopover, SidePanel, ViewModeContext, PillTabs, EmployeeCalendar, EmployeeProfileDrawer, AddBrandWizard, RosterCellModal, RosterStatusPill, HandoverCard, SickDayModal, MotionEffects
+    page.tsx               # Manager operations dashboard (Employee mode redirects to /roster)
+  components/              # AppShell, FloatingPopover, SidePanel, ViewModeContext, PillTabs, EmployeeCalendar, EmployeeProfileDrawer, AddBrandWizard, RosterCellModal, RosterGridRows, RosterStatusPill, HandoverCard, SickDayModal, MotionEffects
   lib/
+    clientCache.ts         # Client-side SWR cache, deduplication & domain invalidation
+    serverCache.ts         # Process-local server read cache & domain invalidation
+    demoSeed.ts            # Shared starter demo dataset & clean reset orchestration
     humanText.ts           # Display formatting helpers for plain-English plurals & labels
-    prisma.ts              # Singleton PrismaClient + automatic Supabase pooler guard
+    rosterLookups.ts       # Precomputed date & workload lookup maps for roster rendering
+    prisma.ts              # Singleton PrismaClient + dev direct-URL & pooler guard
     workforce.ts           # Bandwidth, brand status, fairness & conflict classification helpers
     validators.ts          # Shared pure validation helpers
     scheduler/
@@ -132,7 +149,7 @@ Defined in [`prisma/schema.prisma`](prisma/schema.prisma) across 16 models:
   3. Qualified same-pod specialist (lowest current load & fewest extra shifts)
   4. Qualified cross-pod specialist
   5. Relocating a candidate's non-locked `WO` to an idle day in the same week (flagging `PREFERENCE_BROKEN` if a preferred off day was moved).
-- **Public Holidays**: Only closed-calendar brand-processes close on public holidays. Employees covering `365_DAYS` brands on a holiday stay `W` and earn a `CompOff`; idle staff on closed brands receive `H`.
+- **Public Holidays**: Only closed-calendar brand-processes close on public holidays. Employees covering `DAYS_365` brands on a holiday stay `W` and earn a `CompOff`; idle staff on closed brands receive `H`.
 
 ---
 
@@ -271,12 +288,136 @@ Before starting a live walkthrough, reset to the clean demo baseline (`npm run d
 
 ## 10. Tell Us How You Think
 
-1. How did you model employees, brands, processes, pods, and their relationships?
-2. How does your system generate a roster and determine whether it satisfies the required constraints?
-3. How does your system handle single-resource brands vs. multi-employee brands?
-4. What happens when an employee manages all processes for a brand but is unavailable on a required working day?
-5. How does your system handle conflicting requirements or insufficient staffing?
-6. Which parts are automated vs. human-controlled, and why?
-7. If the company doubled its team and brand count, what would you change?
-8. If you had one additional week, what would you improve first?
+### 1. How did you model employees, brands, processes, pods, and their relationships?
+
+I used PostgreSQL with Prisma ORM and designed a relational database with 16 models.
+
+- `Pod` groups employees and brands. Each employee belongs to a pod, and a pod can have one assigned Pod Lead.
+- `Employee` stores staff details, active status, daily workload limit, and weekly-off preferences.
+- `Process` stores the four operational processes: `CS`, `ACC`, `RETENTION`, and `NDR`.
+- `EmployeeProcessSkill` connects employees with processes through a many-to-many relationship. Each skill has a proficiency level: `TRAINED`, `EXPERT`, or `LEAD`.
+- `Brand` stores brand details, pod association, priority, operational status, and handover information.
+- `BrandProcess` connects a brand with a process and stores its operating calendar, minimum staffing requirement, and workload weight.
+- `BrandProcessAssignment` connects employees to brand-process combinations as `PRIMARY` or `BACKUP`, with priority ordering for backups.
+
+I also created separate models for leave requests, comp-offs, public holidays, roster months, daily roster statuses, brand assignments, conflicts, and change history. This structure keeps employee skills, brand requirements, scheduling, and audit records connected without storing everything in one table.
+
+### 2. How does your system generate a roster and determine whether it satisfies the required constraints?
+
+The system uses a deterministic TypeScript scheduling algorithm. It does not use an LLM to generate the roster.
+
+The generation process works in the following steps:
+
+1. Approved leaves are locked first. Employees are marked as `L` or `CO` on their approved leave dates and are not scheduled to work.
+2. Weekly offs are planned according to each employee's weekly-off mode: `FIXED`, `PREFERRED`, or `ROTATIONAL`.
+3. The scheduler processes each date and resolves brand-process requirements using the operating calendar, public holidays, date-specific overrides, and minimum staffing requirements.
+4. It prioritizes requirements with fewer configured assignments first, then selects eligible employees.
+
+Employee selection follows four tiers:
+
+- Assigned `PRIMARY` employees.
+- Named `BACKUP` employees.
+- Qualified specialists from the same pod.
+- Qualified specialists from other pods.
+
+Candidates must be active, have the required process skill, be available, not already assigned to that brand-process on that date, and remain within their daily workload limit.
+
+If coverage is still insufficient, the scheduler can relocate a suitable weekly off to another idle day in the same week.
+
+After generation, the validator checks the roster and records conflicts such as `NO_ONE_AVAILABLE`, `UNDERSTAFFED`, `LEAVE_CLASH`, `EXCESS_WORKLOAD`, `WEEKLY_OFF_VIOLATION`, `NO_BACKUP_RISK`, and `PREFERENCE_BROKEN`. Validation also runs after manual edits, replacements, sick-day changes, repairs, and undo operations.
+
+### 3. How does your system handle single-resource brands vs. brands with multiple employees?
+
+Both types use the same `BrandProcess` and `BrandProcessAssignment` database models. I did not create separate scheduling logic for them.
+
+For single-resource brands, one employee can be assigned as the `PRIMARY` operator for all four processes: `CS`, `ACC`, `RETENTION`, and `NDR`. In the seeded dataset, 16 of the 20 brands follow this pattern.
+
+For multi-employee brands, processes can be divided among two or three specialists. A brand can also have multiple `PRIMARY` employees assigned to the same process when its minimum staffing requirement is greater than one. Four seeded brands follow this multi-employee pattern.
+
+The scheduler and validator calculate workload across all brand-process assignments for each employee on a given date. This means that when one employee handles all four processes of a brand, the workload weights of all four processes count towards that employee's daily workload limit.
+
+The system also reports `NO_BACKUP_RISK` for brand-processes without an active qualified backup, helping managers identify coverage risks.
+
+### 4. What happens when an employee manages all processes for a brand but is unavailable on a required working day?
+
+The employee is not assigned to work on a date when they have approved leave or a scheduled weekly off.
+
+During roster generation or targeted repair, the system searches for an alternative employee in this order:
+
+1. Named `BACKUP` employees, according to their priority.
+2. Qualified specialists from the same pod who have available workload capacity.
+3. Qualified specialists from other pods who have available capacity.
+4. Suitable weekly-off relocation when coverage can be maintained.
+
+If a replacement is found, the system creates a replacement assignment.
+
+If no eligible employee is available, the system does not assign an unqualified employee or silently ignore the requirement. It records a `NO_ONE_AVAILABLE` or `UNDERSTAFFED` conflict with an explanation.
+
+For an unexpected absence, the One-Tap Sick Day workflow allows a manager to preview affected brand-processes, ranked replacement candidates, and handover information before confirming the change. The Leave Impact Simulator also allows managers to preview the impact of a planned absence before approving it.
+
+### 5. How does your system handle conflicting requirements or insufficient staffing?
+
+The scheduler follows a hierarchy of hard and soft constraints.
+
+Hard constraints include:
+
+- Employees with approved leave cannot be scheduled to work.
+- Only employees with the required process qualification can be assigned.
+- Daily workload must remain within the configured workload limit during automatic scheduling.
+- Employees working a full week should receive at least one weekly off.
+
+Soft constraints include preferred off-days, rotational weekly-off patterns, and workload distribution. These preferences can be adjusted when required to maintain operational coverage.
+
+If there are not enough eligible employees, the scheduler fills as many positions as possible while respecting its automatic scheduling constraints. Remaining positions are left unassigned and reported as `NO_ONE_AVAILABLE` or `UNDERSTAFFED`, with explanations of the issue.
+
+Manual roster edits are also validated. Invalid assignments, such as assigning an inactive employee or someone without the required skill, are rejected. However, an allowed manual edit that causes a workload overload or weekly-off violation can be saved as a manual override and is immediately flagged by the validator.
+
+Published rosters are protected from editing, regeneration, replacements, and automatic repairs until a manager reopens them as drafts.
+
+### 6. Which parts of the process did you automate, and which did you leave under human control? Why?
+
+I automated the repetitive scheduling and validation tasks while keeping operational decisions under human control.
+
+Automated parts include:
+
+- Monthly roster generation based on employee availability, skills, calendars, workload limits, and staffing requirements.
+- Calendar and public holiday handling, including date-specific overrides.
+- Constraint validation and plain-English conflict detection.
+- Targeted repair of affected dates in draft rosters after relevant changes, while preserving unaffected dates and manual overrides.
+- Comp-off calculation for employees working on applicable public holidays.
+- Release of comp-off credits when related leave requests are rejected or cancelled.
+- Ranked backup suggestions, fairness score calculation, and read-only leave-impact simulation.
+
+Human-controlled parts include:
+
+- Setting up employees, pods, skills, workload limits, brand calendars, and named backups.
+- Managing brand priorities and operational statuses.
+- Submitting leave requests and approving or rejecting them.
+- Selecting and confirming replacement employees or sick-day coverage.
+- Editing individual roster cells and maintaining handover information.
+- Publishing or reopening a roster and using the Undo functionality.
+
+I chose this approach because scheduling and rule checking are repetitive tasks that benefit from automation, while leave approvals, client priorities, handovers, exceptional changes, and final roster publishing require human judgment and responsibility.
+
+### 7. If the company doubled its team and brand count, what would you change about your solution?
+
+If the system grew to approximately 65+ employees, 40+ brands, 160+ brand-processes, and 5,000+ monthly roster assignments, I would focus on the following planned improvements *(not currently implemented)*:
+
+- **Background scheduling jobs**: Currently, roster generation and persistence run inside a Prisma transaction through the API. I would move large generation and repair operations to background jobs, with status polling, or use chunked bulk inserts to reduce the risk of serverless request timeouts.
+- **Pagination and server-side filtering**: The current roster API loads the month's day statuses, brand assignments, and conflicts together. I would introduce pagination, pod-level filtering, more efficient SQL aggregations, and additional database indexes.
+- **Improved assignment optimization**: The current chronological, scarcity-first greedy scheduler works for the present dataset. At a larger scale, I would consider multi-pass reallocation or min-cost matching to reduce unnecessary cross-pod assignments and improve workload fairness.
+- **Role-based access**: I would introduce real authentication and pod-level permissions so Pod Leads can manage only their assigned pods.
+
+These are proposed improvements for a larger deployment, not features currently implemented.
+
+### 8. If you had one additional week to work on this, what would you improve first?
+
+I would prioritize the following future improvements *(not currently implemented)*:
+
+- **Real authentication and server-side authorization**: The current Manager and Employee switcher is UI-based and does not provide real authentication or secure server-side role enforcement. I would integrate Supabase Auth or NextAuth, map accounts to employee records, restrict employee actions to their own records, and protect manager-only operations with verified sessions.
+- **More automated testing**: The project currently has Vitest unit tests for validators, workforce helpers, insights, caching, and scheduler logic. I would add API integration tests for transactional Undo, sick-day confirmation, targeted repair, and comp-off release using a test PostgreSQL database. I would also add Playwright end-to-end tests for important user workflows.
+- **Roster grid performance**: I would introduce row and column virtualization for larger monthly rosters and add keyboard navigation to improve usability on smaller screens and lower-powered devices.
+- **Proactive notifications**: I would add Slack or email notifications for important events, such as a leave request creating a `BLOCKED` coverage gap or a replacement requiring handover.
+
+I would start with authentication and server-side authorization because the current role switcher is not a substitute for real access control. After that, I would focus on testing and larger-roster performance.
 

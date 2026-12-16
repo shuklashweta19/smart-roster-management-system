@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/api-utils";
 import { autoRepairDraftRostersForDates } from "@/lib/scheduler/service";
 import { formatDateISO } from "@/lib/validators";
+import { invalidateServerCache } from "@/lib/serverCache";
 
 export async function DELETE(
   _req: Request,
@@ -19,6 +20,7 @@ export async function DELETE(
         `Public holiday removed: ${existing.name} (${dateStr})`
       );
     }
+    invalidateServerCache(["holidays", "roster", "history"]);
     return NextResponse.json({ deleted: true });
   } catch (err) {
     return handleApiError(err, "Failed to delete public holiday.");

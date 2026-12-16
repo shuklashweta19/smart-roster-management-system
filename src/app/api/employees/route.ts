@@ -3,85 +3,272 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { validateWeeklyOffPattern } from "@/lib/validators";
 import { computeEmployeeBandwidth } from "@/lib/workforce";
-import { SkillProficiency, WeeklyOffMode } from "@prisma/client";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
+import { Prisma, SkillProficiency, WeeklyOffMode } from "@prisma/client";
 
-export async function GET() {
+interface FullEmployeeRow {
+  id: string;
+  employeeCode: string | null;
+  name: string;
+  email: string;
+  phone: string | null;
+  roleTitle: string;
+  joiningDate: string | null;
+  podId: string | null;
+  isActive: boolean;
+  weeklyOffMode: WeeklyOffMode;
+  weeklyOffCount: number;
+  preferredOffDays: number[];
+  dailyWorkloadLimit: number;
+  availabilityNotes: string | null;
+  pod: { id: string; name: string; leadId: string | null } | null;
+  ledPod: { id: string; name: string } | null;
+  skills: Array<{
+    id: string;
+    employeeId: string;
+    processId: string;
+    proficiency: SkillProficiency;
+    process: { id: string; code: string; name: string };
+  }>;
+  assignments: Array<{
+    id: string;
+    brandProcessId: string;
+    employeeId: string;
+    assignmentType: string;
+    priority: number;
+    brandProcess: {
+      id: string;
+      isActive: boolean;
+      workloadWeight: number;
+      brand: { id: string; name: string; isActive: boolean };
+      process: { id: string; code: string; name: string };
+    };
+  }>;
+}
+
+export async function GET(req: Request) {
   try {
+    const { searchParams } = new URL(req.url);
+    const minimal = searchParams.get("minimal") === "1";
+    const withDirectory = searchParams.get("withDirectory") === "1";
+
+    if (minimal) {
+      const minimalEmployees = await withServerCache(
+        "employees:minimal",
+        60_000,
+        async () => {
+          const rows = await prisma.$queryRaw<
+            Array<{
+              id: string;
+              employeeCode: string | null;
+              name: string;
+              roleTitle: string;
+              isActive: boolean;
+              podName: string | null;
+            }>
+          >`
+            SELECT
+              e.id,
+              e."employeeCode",
+              e.name,
+              e."roleTitle",
+              e."isActive",
+              pod.name AS "podName"
+            FROM "Employee" e
+            LEFT JOIN "Pod" pod ON pod.id = e."podId"
+            ORDER BY pod.name ASC NULLS LAST, e."employeeCode" ASC NULLS LAST, e.name ASC
+          `;
+          return rows.map((r) => ({
+            id: r.id,
+            employeeCode: r.employeeCode,
+            name: r.name,
+            roleTitle: r.roleTitle,
+            isActive: r.isActive,
+            pod: r.podName ? { name: r.podName } : null,
+          }));
+        }
+      );
+      return NextResponse.json(minimalEmployees);
+    }
+
     const todayIso = new Date().toISOString().slice(0, 10);
-    const todayDate = new Date(`${todayIso}T00:00:00.000Z`);
 
-    const [employees, approvedLeavesToday] = await Promise.all([
-      prisma.employee.findMany({
-        orderBy: [{ pod: { name: "asc" } }, { employeeCode: "asc" }, { name: "asc" }],
-        include: {
-          pod: { select: { id: true, name: true, leadId: true } },
-          ledPod: { select: { id: true, name: true } },
-          skills: {
-            include: {
-              process: { select: { id: true, code: true, name: true } },
-            },
-          },
-          assignments: {
-            include: {
-              brandProcess: {
-                select: {
-                  id: true,
-                  isActive: true,
-                  workloadWeight: true,
-                  brand: { select: { id: true, name: true, isActive: true } },
-                  process: { select: { id: true, code: true, name: true } },
-                },
-              },
-            },
-          },
-        },
-      }),
-      prisma.leaveRequest.findMany({
-        where: {
-          status: "APPROVED",
-          startDate: { lte: todayDate },
-          endDate: { gte: todayDate },
-        },
-        select: { employeeId: true },
-      }),
-    ]);
+    const directorySelectSql = withDirectory
+      ? Prisma.sql`,
+          'pods', COALESCE((
+            SELECT json_agg(row_to_json(p_row))
+            FROM (
+              SELECT
+                pod.id,
+                pod.name,
+                pod.description,
+                pod."leadId",
+                CASE WHEN ld.id IS NOT NULL THEN json_build_object('id', ld.id, 'name', ld.name, 'email', ld.email) ELSE NULL END AS lead,
+                json_build_object(
+                  'employees', (SELECT COUNT(*)::int FROM "Employee" em WHERE em."podId" = pod.id),
+                  'brands', (SELECT COUNT(*)::int FROM "Brand" br WHERE br."podId" = pod.id)
+                ) AS "_count"
+              FROM "Pod" pod
+              LEFT JOIN "Employee" ld ON ld.id = pod."leadId"
+              ORDER BY pod.name ASC
+            ) p_row
+          ), '[]'::json),
+          'processes', COALESCE((
+            SELECT json_agg(row_to_json(pr_row))
+            FROM (
+              SELECT
+                pr.id,
+                pr.code,
+                pr.name,
+                pr.description,
+                pr."defaultWorkloadWeight"
+              FROM "Process" pr
+              ORDER BY pr.code ASC
+            ) pr_row
+          ), '[]'::json)`
+      : Prisma.empty;
 
-    const onLeaveSet = new Set(approvedLeavesToday.map((l) => l.employeeId));
+    const cacheKey = withDirectory
+      ? `employees:directory:${todayIso}`
+      : `employees:full:${todayIso}`;
 
-    const enriched = employees.map((emp) => {
-      const activeWorkload = emp.assignments
-        .filter(
-          (a) =>
-            a.assignmentType === "PRIMARY" &&
-            a.brandProcess.isActive &&
-            a.brandProcess.brand.isActive
-        )
-        .reduce((sum, a) => sum + a.brandProcess.workloadWeight, 0);
+    const data = await withServerCache(
+      cacheKey,
+      60_000,
+      async () => {
+        const result = await prisma.$queryRaw<
+          Array<{
+            payload: {
+              employees: FullEmployeeRow[];
+              onLeaveIds: string[];
+              pods?: unknown[];
+              processes?: unknown[];
+            };
+          }>
+        >`
+          SELECT json_build_object(
+            'employees', COALESCE((
+              SELECT json_agg(row_to_json(emp_row))
+              FROM (
+                SELECT
+                  e.id,
+                  e."employeeCode",
+                  e.name,
+                  e.email,
+                  e.phone,
+                  e."roleTitle",
+                  CASE WHEN e."joiningDate" IS NOT NULL THEN to_char(e."joiningDate", 'YYYY-MM-DD"T"00:00:00.000"Z"') ELSE NULL END AS "joiningDate",
+                  e."podId",
+                  e."isActive",
+                  e."weeklyOffMode",
+                  e."weeklyOffCount",
+                  e."preferredOffDays",
+                  e."dailyWorkloadLimit",
+                  e."availabilityNotes",
+                  CASE WHEN pod.id IS NOT NULL THEN json_build_object('id', pod.id, 'name', pod.name, 'leadId', pod."leadId") ELSE NULL END AS pod,
+                  CASE WHEN lpod.id IS NOT NULL THEN json_build_object('id', lpod.id, 'name', lpod.name) ELSE NULL END AS "ledPod",
+                  COALESCE((
+                    SELECT json_agg(row_to_json(sk_row))
+                    FROM (
+                      SELECT
+                        s.id,
+                        s."employeeId",
+                        s."processId",
+                        s.proficiency,
+                        json_build_object('id', pr.id, 'code', pr.code, 'name', pr.name) AS process
+                      FROM "EmployeeProcessSkill" s
+                      JOIN "Process" pr ON pr.id = s."processId"
+                      WHERE s."employeeId" = e.id
+                    ) sk_row
+                  ), '[]'::json) AS skills,
+                  COALESCE((
+                    SELECT json_agg(row_to_json(as_row))
+                    FROM (
+                      SELECT
+                        a.id,
+                        a."brandProcessId",
+                        a."employeeId",
+                        a."assignmentType",
+                        a.priority,
+                        json_build_object(
+                          'id', bp.id,
+                          'isActive', bp."isActive",
+                          'workloadWeight', bp."workloadWeight",
+                          'brand', json_build_object('id', br.id, 'name', br.name, 'isActive', br."isActive"),
+                          'process', json_build_object('id', pr.id, 'code', pr.code, 'name', pr.name)
+                        ) AS "brandProcess"
+                      FROM "BrandProcessAssignment" a
+                      JOIN "BrandProcess" bp ON bp.id = a."brandProcessId"
+                      JOIN "Brand" br ON br.id = bp."brandId"
+                      JOIN "Process" pr ON pr.id = bp."processId"
+                      WHERE a."employeeId" = e.id
+                    ) as_row
+                  ), '[]'::json) AS assignments
+                FROM "Employee" e
+                LEFT JOIN "Pod" pod ON pod.id = e."podId"
+                LEFT JOIN "Pod" lpod ON lpod."leadId" = e.id
+                ORDER BY pod.name ASC NULLS LAST, e."employeeCode" ASC NULLS LAST, e.name ASC
+              ) emp_row
+            ), '[]'::json),
+            'onLeaveIds', COALESCE((
+              SELECT json_agg(DISTINCT l."employeeId")
+              FROM "LeaveRequest" l
+              WHERE l.status = 'APPROVED'
+                AND l."startDate" <= ${todayIso}::date
+                AND l."endDate" >= ${todayIso}::date
+            ), '[]'::json)
+            ${directorySelectSql}
+          ) AS payload
+        `;
 
-      const backupCount = emp.assignments.filter(
-        (a) =>
-          a.assignmentType === "BACKUP" &&
-          a.brandProcess.isActive &&
-          a.brandProcess.brand.isActive
-      ).length;
+        const payload = result[0]?.payload ?? { employees: [], onLeaveIds: [] };
+        const onLeaveSet = new Set(payload.onLeaveIds ?? []);
 
-      const bandwidth = {
-        ...computeEmployeeBandwidth({
-          isActive: emp.isActive,
-          onApprovedLeave: onLeaveSet.has(emp.id),
-          activeWorkload,
-          dailyWorkloadLimit: emp.dailyWorkloadLimit,
-        }),
-        backupCount,
-      };
+        const enriched = (payload.employees ?? []).map((emp) => {
+          const activeWorkload = emp.assignments
+            .filter(
+              (a) =>
+                a.assignmentType === "PRIMARY" &&
+                a.brandProcess.isActive &&
+                a.brandProcess.brand.isActive
+            )
+            .reduce((sum, a) => sum + a.brandProcess.workloadWeight, 0);
 
-      return {
-        ...emp,
-        bandwidth,
-      };
-    });
+          const backupCount = emp.assignments.filter(
+            (a) =>
+              a.assignmentType === "BACKUP" &&
+              a.brandProcess.isActive &&
+              a.brandProcess.brand.isActive
+          ).length;
 
-    return NextResponse.json(enriched);
+          const bandwidth = {
+            ...computeEmployeeBandwidth({
+              isActive: emp.isActive,
+              onApprovedLeave: onLeaveSet.has(emp.id),
+              activeWorkload,
+              dailyWorkloadLimit: emp.dailyWorkloadLimit,
+            }),
+            backupCount,
+          };
+
+          return {
+            ...emp,
+            bandwidth,
+          };
+        });
+
+        if (withDirectory) {
+          return {
+            employees: enriched,
+            pods: payload.pods ?? [],
+            processes: payload.processes ?? [],
+          };
+        }
+        return enriched;
+      }
+    );
+
+    return NextResponse.json(data);
   } catch (err) {
     return handleApiError(err, "Failed to load employees.");
   }
@@ -169,6 +356,7 @@ export async function POST(req: Request) {
       },
     });
 
+    invalidateServerCache(["employees"]);
     return NextResponse.json(employee, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create employee.");

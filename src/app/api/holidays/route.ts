@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, jsonError } from "@/lib/api-utils";
 import { autoRepairDraftRostersForDates } from "@/lib/scheduler/service";
+import { invalidateServerCache, withServerCache } from "@/lib/serverCache";
 
 export async function GET() {
   try {
-    const holidays = await prisma.publicHoliday.findMany({
-      orderBy: { date: "asc" },
+    const holidays = await withServerCache("holidays:all", 120_000, async () => {
+      return prisma.publicHoliday.findMany({
+        orderBy: { date: "asc" },
+      });
     });
     return NextResponse.json(holidays);
   } catch (err) {
@@ -38,6 +41,7 @@ export async function POST(req: Request) {
       `Public holiday added: ${name} (${dateStr})`
     );
 
+    invalidateServerCache(["holidays", "roster", "history"]);
     return NextResponse.json({ ...created, repairInfo }, { status: 201 });
   } catch (err) {
     return handleApiError(err, "Failed to create public holiday.");
