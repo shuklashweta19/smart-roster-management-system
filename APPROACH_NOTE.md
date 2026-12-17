@@ -71,3 +71,5 @@ I automated repetitive tasks such as roster generation, validation, conflict ide
 For a larger production environment, I would prioritize real authentication and server-side authorization, background processing for large scheduling operations, more extensive integration and end-to-end testing, and improved roster-grid performance for larger datasets.
 
 Overall, the goal was to build a practical and maintainable roster management application that reduces repetitive planning work while keeping important operational decisions transparent and under human control.
+
+For key domain, calendar, and demonstration scope assumptions, see the [`Assumptions` section in `README.md`](./README.md#assumptions).
