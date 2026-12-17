@@ -6,7 +6,7 @@ A beginner-friendly, deterministic monthly roster planning and conflict-detectio
 
 ## Submission & Project Links
 
-- **Live Application**: https://smart-roster-management-system-428pme908-shuklashweta19.vercel.app
+- **Live Application**: https://smart-roster-management-system-brown.vercel.app
 - **GitHub Repository**: https://github.com/shuklashweta19/smart-roster-management-system
 - **LinkedIn**: https://www.linkedin.com/in/shweta-shukla-875877368/
 - **Demo Video**: https://drive.google.com/file/d/1hRiz_RtGFflp-Dpe6vdj3mF2JtG0XrLN/view
@@ -283,6 +283,18 @@ Before starting a live walkthrough, reset to the clean demo baseline (`npm run d
 11. **Add a brand with the wizard, and add a team member**: Switch back to Manager View, add a new brand via the 4-step **Add brand** wizard on **Brands** (`/brands`), and add an employee on **Team** (`/team`).
 12. **Open the handover card, and edit its notes**: Open a brand drawer on **Brands** (`/brands`) (or cover modal), edit the handover contact/tasks/pending notes, save, and confirm persistence.
 13. **Global search finds an employee and a brand**: Type an employee name (e.g., `Manish`) and a brand name (e.g., `VelvetDew`) into the top search bar and jump directly to their profiles.
+
+---
+
+## Assumptions
+
+- **Processes & Daily Workload**: The four operational processes are **CS**, **ACC**, **Retention**, and **NDR**. Each brand-process carries a workload weight (default `1`, configurable `1–5`) summed across all assignments against each employee's daily workload limit (configured between `4` and `6` units across the seeded team; editable `1–20`).
+- **Weekly Off Rule**: Every active employee receives at least one weekly off (`WO`) per full week, supporting `1–3` off-days per week with `FIXED`, `PREFERRED`, or `ROTATIONAL` patterns.
+- **Public Holidays & Comp-Offs**: Public holidays (`isOptional: false`) apply per brand-process calendar (`DAYS_365` stays open; `DAILY_EXCEPT_HOLIDAYS` and `OFF_SUNDAYS_AND_HOLIDAYS` close). Staff who work a mandatory holiday on a 365-day brand earn a 90-day `CompOff` credit.
+- **Sample Data & Default Month**: All pods, employees, brands, holidays, and leave records are fictional demo data; the starter seeded schedule month is **December 2026** (`2026-12`).
+- **Brand Staffing Split**: About **80%** of brands (`16` of `20` seeded brands) have a single primary owner across all processes, while **4** brands (`AuraCleanse Studio`, `NutriCore Pro`, `UrbanTrail Gear`, `SparkClean Tech`) split coverage across `2` to `3` people.
+- **Process-Level Backups**: Backup operators (`BACKUP`) are named per brand-process (`BrandProcessAssignment`) with priority ordering rather than globally per brand, and `NO_BACKUP_RISK` is detected per process and grouped by brand in the UI.
+- **Role Switcher Without Auth**: The **Manager / Employee** switcher (and acting-employee picker) is client-side for demonstration only, with no login or server-side authentication.
 
 ---
 
