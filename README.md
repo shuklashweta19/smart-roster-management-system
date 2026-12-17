@@ -9,7 +9,7 @@ A beginner-friendly, deterministic monthly roster planning and conflict-detectio
 - **Live Application**: https://smart-roster-management-system-brown.vercel.app
 - **GitHub Repository**: https://github.com/shuklashweta19/smart-roster-management-system
 - **LinkedIn**: https://www.linkedin.com/in/shweta-shukla-875877368/
-- **Demo Video**: https://drive.google.com/file/d/1hRiz_RtGFflp-Dpe6vdj3mF2JtG0XrLN/view
+- **Demo Video**: https://drive.google.com/file/d/19LZhL10cBMKQW7G3h5SajX0E5fMHOwXZ/view
 - **Approach Note**: See [`APPROACH_NOTE.md`](./APPROACH_NOTE.md) for a concise summary of architecture, scheduling decisions, and trade-offs.
 
 ---
